@@ -37,7 +37,7 @@
   <dependency>
     <groupId>org.jmeos</groupId>
     <artifactId>jmeos</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <version>1.4.0</version>
   </dependency>
   ```
 
@@ -47,12 +47,12 @@ Since JMEOS is not available on Maven Central, you need to register it in your l
 can be resolved:  
 _Linux_:
   ```console
-  example@john:~$ mvn install:install-file -Dfile=$path_to_jar_file/JMEOS-fat.jar -DgroupId=org.jmeos -DartifactId=jmeos -Dversion=1.0-SNAPSHOT -Dpackaging=jar
+  example@john:~$ mvn install:install-file -Dfile=$path_to_jar_file/JMEOS-fat.jar -DgroupId=org.jmeos -DartifactId=jmeos -Dversion=1.4.0 -Dpackaging=jar
   ```
 
 _Windows_:
   ```cmd
-  example@john:~$ mvn install:install-file -Dfile="$absolute_path_to_jar_file/JMEOS-fat.jar" -DgroupId="org.jmeos" -DartifactId=jmeos -Dversion="1.0-SNAPSHOT" -Dpackaging=jar
+  example@john:~$ mvn install:install-file -Dfile="$absolute_path_to_jar_file/JMEOS-fat.jar" -DgroupId="org.jmeos" -DartifactId=jmeos -Dversion="1.4.0" -Dpackaging=jar
   ```
 
   where **$path_to_jar_file** is the absolute path to the **.jar** file previously copied and placed in your project.
@@ -104,7 +104,7 @@ RUN mvn install:install-file \
     -Dfile=/tmp/JMEOS-fat.jar \
     -DgroupId=org.jmeos \
     -DartifactId=jmeos \
-    -Dversion=1.0-SNAPSHOT \
+    -Dversion=1.4.0 \
     -Dpackaging=jar
 
 WORKDIR /app

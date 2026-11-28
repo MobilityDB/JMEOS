@@ -67,6 +67,14 @@ public class StringSizeTest {
     }
 
     @Test
+    public void jmeosIsVersionedOnTheLineOfTheMeosItLinks() {
+        // "JMEOS 1.4.0" and "MEOS 1.4.0": a binding's version is the MEOS line it implements
+        String[] jmeos = JmeosVersion.jmeos_version().substring("JMEOS ".length()).split("\\.");
+        String[] meos = GeneratedFunctions.meos_version().substring("MEOS ".length()).split("\\.");
+        assertEquals(meos[0] + "." + meos[1], jmeos[0] + "." + jmeos[1]);
+    }
+
+    @Test
     public void theFullVersionOfJmeosNamesTheMeosItLinks() {
         assertEquals(JmeosVersion.jmeos_version() + ", " + GeneratedFunctions.meos_full_version(),
             JmeosVersion.jmeos_full_version());
