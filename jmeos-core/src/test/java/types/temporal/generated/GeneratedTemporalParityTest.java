@@ -436,7 +436,7 @@ public class GeneratedTemporalParityTest {
         // The dynamic-time-warp path folds the same way.
         Pointer c2 = Memory.allocate(rt, Integer.BYTES);
         GeneratedFunctions.temporal_dyntimewarp_path(pa, b.getInner(), true, c2);
-        assertEquals(c2.getInt(0), g.dyntimewarpPath(b, true).size());
+        assertEquals(c2.getInt(0), g.dynTimeWarpPath(b, true).size());
     }
 
     @Test

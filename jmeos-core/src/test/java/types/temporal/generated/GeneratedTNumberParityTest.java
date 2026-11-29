@@ -77,7 +77,7 @@ public class GeneratedTNumberParityTest {
 
         // Scalar accessors delegate straight to the wrapper.
         assertEquals(GeneratedFunctions.tnumber_integral(p), g.integral());
-        assertEquals(GeneratedFunctions.tnumber_twavg(p), g.twavg());
+        assertEquals(GeneratedFunctions.tnumber_twavg(p), g.twAvg());
 
         // Temporal-returning accessors are wrapped back into the object layer; compare by content.
         assertEquals(id(GeneratedFunctions.tnumber_abs(p)), id(g.abs()));
