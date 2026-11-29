@@ -1055,6 +1055,10 @@ public class ObjectClassGenerator {
         ObjectClassGenerator g = new ObjectClassGenerator(root);
         if (args.length > 3) {
             g.memberFamilies.addAll(Arrays.asList(args[3].split(",")));
+        } else {
+            // Every family the catalog states, and the core, whose classes state none.
+            g.memberFamilies.add("");
+            root.path("families").forEach(f -> g.memberFamilies.add(f.asText()));
         }
         g.run(Paths.get(args[1]), Paths.get(args[2]));
     }
