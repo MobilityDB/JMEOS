@@ -110,39 +110,42 @@ public class FunctionsGenerator {
     // -------------------------------------------------------------------------
     // Optional MEOS type families, gated by build flags mirroring the
     // MobilityDB/MEOS flag names and ON|OFF (also 1|0) values: -DCBUFFER=OFF,
-    // -DNPOINT=OFF, -DPOSE=OFF, -DRGEO=OFF, -DH3=OFF. Each family maps to the
-    // public headers that declare its functions; a function whose header belongs
-    // to an excluded family is omitted from the generated binding, so a subset
-    // jar ships without it. The shared binding jar includes every family by
-    // default; pass -D<FAMILY>=OFF|0 to drop one (RGEO needs POSE).
+    // -DNPOINT=OFF, -DPOSE=OFF, -DRGEO=OFF, -DH3=OFF. The family of a catalog
+    // entry is its ``family`` field, which MEOS-API derives from the declaring
+    // header's ``meos/include/<family>/`` subdirectory; an entry of an excluded
+    // family is omitted from the generated binding, so a subset jar ships
+    // without it. The shared binding jar includes every family by default; pass
+    // -D<FAMILY>=OFF|0 to drop one (RGEO needs POSE).
     // -------------------------------------------------------------------------
-    // The canonical family of a function is the IDL ``family`` field, which
-    // MEOS-API derives from the declaring header's ``meos/include/<family>/``
-    // subdirectory — the single source of truth. This basename map is only the
-    // fallback for IDLs generated before that field existed, and covers the
-    // public headers of the families present at the time.
-    private static final Map<String, String> HEADER_FAMILY = Map.ofEntries(
-            Map.entry("meos_cbuffer.h", "CBUFFER"),
-            Map.entry("meos_npoint.h", "NPOINT"),
-            Map.entry("meos_pose.h", "POSE"),
-            Map.entry("meos_rgeo.h", "RGEO"),
-            Map.entry("meos_h3.h", "H3"),
-            Map.entry("th3index.h", "H3"),
-            Map.entry("th3index_internal.h", "H3"),
-            Map.entry("th3index_boxops.h", "H3"),
-            Map.entry("h3index.h", "H3"),
-            Map.entry("h3index_sets.h", "H3"),
-            Map.entry("h3_generated.h", "H3"));
-    private static final Set<String> OPTIONAL_FAMILIES =
-            Set.of("CBUFFER", "NPOINT", "POSE", "RGEO", "H3",
-                   "QUADBIN", "POINTCLOUD", "JSON", "RASTER");
+    // The optional families of this generation: the catalog's top-level ``families`` field, the
+    // list MobilityDB's ``-DALL`` enables, which MEOS-API publishes. A catalog stating none stops
+    // the generation.
+    private Set<String> optionalFamilies;
 
-    // Families enabled for this generation run; core headers are always emitted.
+    // Families enabled for this generation run; core entries are always emitted.
     private Set<String> enabledFamilies;
 
-    private static Set<String> resolveEnabledFamilies() {
+    static Set<String> catalogFamilies(JsonNode root) {
+        JsonNode families = root.get("families");
+        if (families == null || !families.isArray()) {
+            throw new IllegalStateException("the catalog states no families");
+        }
+        Set<String> optional = new LinkedHashSet<>();
+        for (JsonNode family : families) {
+            optional.add(family.asText());
+        }
+        return optional;
+    }
+
+    // The families of the catalog: the optional ones it states, and those of them this run keeps.
+    private void readFamilies(JsonNode root) {
+        optionalFamilies = catalogFamilies(root);
+        enabledFamilies = resolveEnabledFamilies(optionalFamilies);
+    }
+
+    private static Set<String> resolveEnabledFamilies(Set<String> optional) {
         Set<String> enabled = new LinkedHashSet<>();
-        for (String family : OPTIONAL_FAMILIES) {
+        for (String family : optional) {
             String v = System.getProperty(family);
             boolean off = v != null
                     && (v.equalsIgnoreCase("OFF") || v.equals("0") || v.equalsIgnoreCase("false"));
@@ -153,22 +156,22 @@ public class FunctionsGenerator {
         return enabled;
     }
 
-    // Resolve a function's family: the canonical IDL ``family`` field when
-    // present, else the header-basename fallback for pre-field IDLs.
-    private String familyOf(JsonNode fn) {
-        JsonNode familyNode = fn.get("family");
-        if (familyNode != null) {
-            return familyNode.asText();
+    // The family of a catalog entry: its ``family`` field. A catalog stating none for an entry
+    // stops the generation.
+    private static String familyOf(JsonNode entry) {
+        JsonNode familyNode = entry.get("family");
+        if (familyNode == null || !familyNode.isTextual()) {
+            throw new IllegalStateException("the catalog entry " + entry.path("name").asText()
+                    + " states no family");
         }
-        JsonNode fileNode = fn.get("file");
-        return fileNode == null ? null : HEADER_FAMILY.get(fileNode.asText());
+        return familyNode.asText();
     }
 
     private boolean familyEnabled(String family) {
         // CORE (and any family not in the optional set) is always emitted; an
         // optional family is emitted only while it stays enabled.
         return family == null
-                || !OPTIONAL_FAMILIES.contains(family)
+                || !optionalFamilies.contains(family)
                 || enabledFamilies.contains(family);
     }
 
@@ -230,7 +233,7 @@ public class FunctionsGenerator {
         List<FunctionDef> functions = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>(); // deduplicate by name#arity
 
-        enabledFamilies = resolveEnabledFamilies();
+        readFamilies(root);
         System.out.println("Enabled optional families: " + enabledFamilies
                 + " (core always included)");
 
