@@ -109,7 +109,7 @@ public class RasterTest {
     void aWriterTakesItsOptions() {
         // GTiff is the writer every GDAL MEOS links carries; a TIFF opens with II or MM.
         Raster tile = Raster.makeEmpty(2, 2, 0, 2, 1, -1, 0, 0, 3857).addBand(1, "8BUI", 7, 0, false);
-        byte[] tiff = tile.asTiff(List.of("TILED=NO"), 3857);
+        byte[] tiff = tile.asTIFF(List.of("TILED=NO"), 3857);
         assertTrue((tiff[0] == 'I' && tiff[1] == 'I') || (tiff[0] == 'M' && tiff[1] == 'M'));
     }
 }
