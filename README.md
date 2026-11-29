@@ -44,23 +44,28 @@ JMEOS is organized as a **multi-module Maven project**:
 JMEOS/
 ├── codegen/                         ← Code generator module
 │   ├── input/
-│   │   └── meos-idl.json            ← MEOS API description (input for generator)
+│   │   └── meos-idl.json            ← MEOS-API catalog, staged by tools/regen-from-catalog.sh
 │   ├── src/main/java/
-│   │   └── NewFunctionsGenerator.java
+│   │   ├── FunctionsGenerator.java  ← the FFI, functions.GeneratedFunctions
+│   │   ├── ObjectLayerGenerator.java
+│   │   └── ObjectClassGenerator.java
+│   ├── GENERATION.md                ← how the binding is generated
 │   └── pom.xml
 ├── jmeos-core/                      ← Main JMEOS library module
 │   ├── src/
 │   │   ├── main/java/               ← Library source code
-│   │   │   ├── functions/           ← Generated MEOS bindings (shouldn't be edited manually)
+│   │   │   ├── functions/           ← JmeosVersion, the MEOS error handler and its exceptions
 │   │   │   ├── types/               ← Spatiotemporal types
 │   │   │   └── utils/
 │   │   └── test/java/               ← Unit tests
 │   └── pom.xml
+├── tools/                           ← codegen_jvm.py for the JVM engines, its ledgers, regen-from-catalog.sh
 └── pom.xml                          ← Root aggregator (packaging: pom)
 ```
 
 The two-layer architecture consists of:
-- **`codegen`**: reads `meos-idl.json` and generates `functions/GeneratedFunctions.java`
+- **`codegen`**: reads `meos-idl.json` and generates `functions.GeneratedFunctions` and the generated
+  part of the object layer, at `generate-sources`, into `jmeos-core/target/generated-sources/`
 - **`jmeos-core`**: implements the spatiotemporal types on top of the generated bindings
 
 ## Installation
@@ -89,23 +94,20 @@ All dependencies are declared in `jmeos-core/pom.xml` and resolved automatically
 
 ## Code Generation
 
-The `codegen` module contains the generator that produces `functions/GeneratedFunctions.java` from the MEOS API description file (`codegen/input/meos-idl.json`).
+The `codegen` module generates `functions.GeneratedFunctions` and the generated part of the object
+layer from the MEOS-API catalog `codegen/input/meos-idl.json`. `jmeos-core`'s build runs the generators
+at `generate-sources` and writes their output under `jmeos-core/target/generated-sources/`, so none of
+it is committed. [`codegen/GENERATION.md`](codegen/GENERATION.md) states how the binding is generated.
 
-**When to regenerate**: whenever `meos-idl.json` is updated (e.g. after a MEOS version upgrade).
-
-### Run the generator
+### Regenerate against a catalog
 
 ```bash
-mvn compile exec:java -pl codegen -Dexec.mainClass="NewFunctionsGenerator"
+CATALOG=<meos-idl.json> LIBMEOS=<libmeos.so> tools/regen-from-catalog.sh
 ```
 
-This reads `codegen/input/meos-idl.json` and overwrites `jmeos-core/src/main/java/functions/GeneratedFunctions.java`.
-
-> **Do not edit `GeneratedFunctions.java` manually**: any manual change will be lost the next time the generator is run.
-
-### Update the input file
-
-To update the MEOS API description, replace `codegen/input/meos-idl.json` with the new version and re-run the generator.
+It stages the catalog at `codegen/input/meos-idl.json` and libmeos at `jmeos-core/src/libmeos.so`, builds
+`jar/JMEOS.jar` and runs the suite against that libmeos. The catalog and libmeos come from one
+MobilityDB commit, as MEOS-API's `provision-meos` action derives them.
 
 ## Compilation
 
