@@ -491,7 +491,7 @@ class FunctionsGeneratorTest {
         @DisplayName("enums section present → names collected")
         void enumsPresent() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "enums": [
                     {"name": "IndexSearchOp"},
                     {"name": "interpType"}
@@ -522,7 +522,7 @@ class FunctionsGeneratorTest {
         @DisplayName("no enums section → enumNames stays empty")
         void noEnumsSection() throws Exception {
             ObjectMapper mapper = new ObjectMapper();
-            JsonNode root = mapper.readTree("{\"functions\": []}");
+            JsonNode root = mapper.readTree("{\"families\": [], \"functions\": []}");
 
             collectEnumNames.invoke(generator, root);
 
@@ -548,6 +548,9 @@ class FunctionsGeneratorTest {
         }
 
         private boolean emits(JsonNode e) throws Exception {
+            Method families = FunctionsGenerator.class.getDeclaredMethod("readFamilies", JsonNode.class);
+            families.setAccessible(true);
+            families.invoke(generator, enumNode("{\"families\": [\"POINTCLOUD\"]}"));
             Method m = FunctionsGenerator.class.getDeclaredMethod("emitsEnum", JsonNode.class);
             m.setAccessible(true);
             return (boolean) m.invoke(generator, e);
@@ -589,7 +592,7 @@ class FunctionsGeneratorTest {
         void runWritesEnumFiles() throws Exception {
             Path input = tempDir.resolve("idl.json");
             Files.writeString(input, """
-                {"enums": [{"name": "IndexSearchOp", "file": "meos.h", "family": "CORE",
+                {"families": [],"enums": [{"name": "IndexSearchOp", "file": "meos.h", "family": "CORE",
                             "values": [{"name": "INDEX_OVERLAPS", "value": 0},
                                        {"name": "INDEX_ADJACENT", "value": 20}]},
                            {"name": "SkipListType", "file": "meos_internal.h", "family": "CORE",
@@ -630,7 +633,7 @@ class FunctionsGeneratorTest {
         @Test
         @DisplayName("empty functions array produces skeleton")
         void emptyFunctions() throws Exception {
-            String out = generateFromJson("{\"functions\": []}");
+            String out = generateFromJson("{\"families\": [], \"functions\": []}");
             assertTrue(out.contains("package functions;"));
             assertTrue(out.contains("public class GeneratedFunctions {"));
             assertTrue(out.contains("static final MeosLibraryPart"));
@@ -640,9 +643,9 @@ class FunctionsGeneratorTest {
         @DisplayName("void function generates correct interface and wrapper")
         void voidFunction() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "meos_initialize",
+                    "family": "CORE", "name": "meos_initialize",
                     "returnType": {"c": "void", "canonical": "void"},
                     "params": []
                   }]
@@ -661,9 +664,9 @@ class FunctionsGeneratorTest {
         @DisplayName("boolean-returning function generates correct wrapper")
         void boolFunction() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "overlaps_stbox_stbox",
+                    "family": "CORE", "name": "overlaps_stbox_stbox",
                     "returnType": {"c": "bool", "canonical": "bool"},
                     "params": [
                       {"name": "box1", "cType": "STBox *", "canonical": "STBox *"},
@@ -681,9 +684,9 @@ class FunctionsGeneratorTest {
         @DisplayName("a callback handed to MEOS is held in a static field before the call")
         void callbackIsHeldBeforeTheCall() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "meos_initialize_error_handler",
+                    "family": "CORE", "name": "meos_initialize_error_handler",
                     "returnType": {"c": "void", "canonical": "void"},
                     "params": [
                       {"name": "err_handler", "cType": "error_handler_fn", "canonical": "error_handler_fn"}
@@ -706,10 +709,10 @@ class FunctionsGeneratorTest {
         @DisplayName("a function pointer bound as Pointer is not held")
         void pointerCallbackIsNotHeld() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "callbacks": [{"name": "interrupt_handler_fn"}],
                   "functions": [{
-                    "name": "meos_initialize_interrupt_handler",
+                    "family": "CORE", "name": "meos_initialize_interrupt_handler",
                     "returnType": {"c": "void", "canonical": "void"},
                     "params": [
                       {"name": "handler", "cType": "interrupt_handler_fn", "canonical": "interrupt_handler_fn"}
@@ -725,9 +728,9 @@ class FunctionsGeneratorTest {
         @DisplayName("meos_initialize installs the binding's error handler after MEOS returns")
         void initializeInstallsBindingHandlerAfterTheCall() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "meos_initialize",
+                    "family": "CORE", "name": "meos_initialize",
                     "returnType": {"c": "void", "canonical": "void"},
                     "params": []
                   }]
@@ -748,9 +751,9 @@ class FunctionsGeneratorTest {
         @DisplayName("a function leaving the error handler alone does not install it")
         void otherFunctionDoesNotInstallBindingHandler() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "meos_finalize",
+                    "family": "CORE", "name": "meos_finalize",
                     "returnType": {"c": "void", "canonical": "void"},
                     "params": []
                   }]
@@ -766,9 +769,9 @@ class FunctionsGeneratorTest {
         @DisplayName("bool+result pattern hides result param from wrapper")
         void boolResultPattern() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "stbox_xmax",
+                    "family": "CORE", "name": "stbox_xmax",
                     "returnType": {"c": "bool", "canonical": "bool"},
                     "shape": {"outParams": ["result"]},
                     "params": [
@@ -792,10 +795,10 @@ class FunctionsGeneratorTest {
         @DisplayName("bool+result with struct pointer result uses getPointer(0)")
         void boolResultPointerPattern() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "structs": [{"name": "STBox"}],
                   "functions": [{
-                    "name": "temporal_bbox",
+                    "family": "CORE", "name": "temporal_bbox",
                     "returnType": {"c": "bool", "canonical": "bool"},
                     "shape": {"outParams": ["result"]},
                     "params": [
@@ -815,9 +818,9 @@ class FunctionsGeneratorTest {
         @DisplayName("size_out param is hidden and allocated internally")
         void sizeOutHidden() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "set_as_wkb",
+                    "family": "CORE", "name": "set_as_wkb",
                     "returnType": {"c": "uint8_t *", "canonical": "uint8_t *"},
                     "shape": {"outParams": ["size_out"]},
                     "params": [
@@ -838,9 +841,9 @@ class FunctionsGeneratorTest {
         @DisplayName("a returned WKB buffer comes back as byte[] sized by size_out")
         void byteResultReturnsBytes() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "temporal_as_wkb",
+                    "family": "CORE", "name": "temporal_as_wkb",
                     "returnType": {"c": "uint8_t *", "canonical": "uint8_t *"},
                     "shape": {"outParams": ["size_out"]},
                     "params": [
@@ -862,9 +865,9 @@ class FunctionsGeneratorTest {
         @DisplayName("a returned string is read for the size MEOS writes, less its terminator")
         void sizedStringIsReadForItsSize() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "ttext_out",
+                    "family": "CORE", "name": "ttext_out",
                     "returnType": {"c": "char *", "canonical": "char *"},
                     "shape": {"outParams": ["size_out"]},
                     "params": [
@@ -886,9 +889,9 @@ class FunctionsGeneratorTest {
         @DisplayName("a returned string with no size is scanned for its terminator")
         void unsizedStringIsScanned() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "some_name",
+                    "family": "CORE", "name": "some_name",
                     "returnType": {"c": "char *", "canonical": "char *"},
                     "params": [
                       {"name": "temp", "cType": "const Temporal *", "canonical": "const Temporal *"}
@@ -904,9 +907,9 @@ class FunctionsGeneratorTest {
         @DisplayName("an input WKB buffer and its length are one byte[] argument")
         void byteInputTakesBytes() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "temporal_from_wkb",
+                    "family": "CORE", "name": "temporal_from_wkb",
                     "returnType": {"c": "Temporal *", "canonical": "Temporal *"},
                     "params": [
                       {"name": "wkb",  "cType": "const uint8_t *", "canonical": "const uint8_t *"},
@@ -928,9 +931,9 @@ class FunctionsGeneratorTest {
         @DisplayName("size_out stays reachable until MEOS has written the size into it")
         void sizeOutFencedAfterCall() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "temporal_as_hexwkb",
+                    "family": "CORE", "name": "temporal_as_hexwkb",
                     "returnType": {"c": "char *", "canonical": "char *"},
                     "shape": {"outParams": ["size_out"]},
                     "params": [
@@ -955,9 +958,9 @@ class FunctionsGeneratorTest {
         @DisplayName("shape.outParams folds by the flag regardless of the param name")
         void outParamFoldsByFlagNotName() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "tint_value_at_timestamptz",
+                    "family": "CORE", "name": "tint_value_at_timestamptz",
                     "returnType": {"c": "bool", "canonical": "bool"},
                     "shape": {"outParams": ["value"]},
                     "params": [
@@ -981,9 +984,9 @@ class FunctionsGeneratorTest {
         @DisplayName("a visible parameter named like a wrapper local keeps its name and its value")
         void visibleParamNamedResultIsNotShadowed() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "index_result_id",
+                    "family": "CORE", "name": "index_result_id",
                     "returnType": {"c": "bool", "canonical": "bool"},
                     "shape": {"outParams": ["id"]},
                     "params": [
@@ -1008,9 +1011,9 @@ class FunctionsGeneratorTest {
         @DisplayName("an unflagged trailing pointer stays a visible parameter")
         void unflaggedTrailingPointerIsNotFolded() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "contains_set_geo",
+                    "family": "CORE", "name": "contains_set_geo",
                     "returnType": {"c": "bool", "canonical": "bool"},
                     "params": [
                       {"name": "s",  "cType": "Set *", "canonical": "Set *"},
@@ -1030,10 +1033,10 @@ class FunctionsGeneratorTest {
         @DisplayName("TimestampTz param generates epoch conversion in wrapper")
         void timestampTzConversion() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "typedefs": [{"name": "TimestampTz", "canonical": "int64_t"}],
                   "functions": [{
-                    "name": "timestamptz_to_stbox",
+                    "family": "CORE", "name": "timestamptz_to_stbox",
                     "returnType": {"c": "STBox *", "canonical": "STBox *"},
                     "params": [
                       {"name": "t", "cType": "TimestampTz", "canonical": "TimestampTz"}
@@ -1055,10 +1058,10 @@ class FunctionsGeneratorTest {
         @DisplayName("TimestampTz return type generates OffsetDateTime wrapper")
         void timestampTzReturnType() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "typedefs": [{"name": "TimestampTz", "canonical": "int64_t"}],
                   "functions": [{
-                    "name": "tinstant_timestamptz",
+                    "family": "CORE", "name": "tinstant_timestamptz",
                     "returnType": {"c": "TimestampTz", "canonical": "TimestampTz"},
                     "params": [
                       {"name": "inst", "cType": "TInstant *", "canonical": "TInstant *"}
@@ -1077,10 +1080,10 @@ class FunctionsGeneratorTest {
         @DisplayName("a time cast calls its MEOS function natively, and only when the catalog has it")
         void timeCastCallsItsMeosFunction() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "typedefs": [{"name": "TimestampTz", "canonical": "int64_t"}],
                   "functions": [{
-                    "name": "timestamptz_to_unix_us",
+                    "family": "CORE", "name": "timestamptz_to_unix_us",
                     "returnType": {"c": "int64", "canonical": "int64_t"},
                     "params": [
                       {"name": "t", "cType": "TimestampTz", "canonical": "TimestampTz"}
@@ -1103,9 +1106,9 @@ class FunctionsGeneratorTest {
         @DisplayName("a float4 slot passes a float, the width its canonical states")
         void float4SlotPassesAFloat() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "add_float4_float4",
+                    "family": "CORE", "name": "add_float4_float4",
                     "returnType": {"c": "float4", "canonical": "float"},
                     "params": [
                       {"name": "num1", "cType": "float4", "canonical": "float"},
@@ -1123,10 +1126,10 @@ class FunctionsGeneratorTest {
         @DisplayName("a Datum is passed as the uintptr_t the catalog defines it as")
         void datumSlotPassesALong() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "typedefs": [{"name": "Datum", "canonical": "uintptr_t"}],
                   "functions": [{
-                    "name": "datum_floor",
+                    "family": "CORE", "name": "datum_floor",
                     "returnType": {"c": "Datum", "canonical": "Datum"},
                     "params": [{"name": "d", "cType": "Datum", "canonical": "Datum"}]
                   }]
@@ -1139,9 +1142,9 @@ class FunctionsGeneratorTest {
         @DisplayName("a slot whose type maps to no Java type stops the generation, naming type and function")
         void unmappedTypeStopsTheGeneration() {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "time_make",
+                    "family": "CORE", "name": "time_make",
                     "returnType": {"c": "TimeADT", "canonical": "TimeADT"},
                     "params": []
                   }]
@@ -1157,16 +1160,16 @@ class FunctionsGeneratorTest {
         @DisplayName("a function with a long double slot is left out and the others are generated")
         void longDoubleSlotLeavesTheFunctionOut() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [
-                    {"name": "cbuffersegm_interpolate",
+                    {"family": "CORE", "name": "cbuffersegm_interpolate",
                      "returnType": {"c": "Cbuffer *", "canonical": "Cbuffer *"},
                      "params": [{"name": "ratio", "cType": "long double", "canonical": "long double"}]},
-                    {"name": "cbuffersegm_locate",
+                    {"family": "CORE", "name": "cbuffersegm_locate",
                      "returnType": {"c": "long double", "canonical": "long double"},
                      "params": [{"name": "start", "cType": "const Cbuffer *",
                                  "canonical": "const Cbuffer *"}]},
-                    {"name": "meos_initialize",
+                    {"family": "CORE", "name": "meos_initialize",
                      "returnType": {"c": "void", "canonical": "void"},
                      "params": []}
                   ]
@@ -1182,15 +1185,15 @@ class FunctionsGeneratorTest {
         @DisplayName("duplicate name#arity functions are deduplicated")
         void deduplication() throws Exception {
             String json = """
-        {
+        {"families": [],
           "functions": [
             {
-              "name": "meos_initialize",
+              "family": "CORE", "name": "meos_initialize",
               "returnType": {"c": "void", "canonical": "void"},
               "params": []
             },
             {
-              "name": "meos_initialize",
+              "family": "CORE", "name": "meos_initialize",
               "returnType": {"c": "void", "canonical": "void"},
               "params": []
             }
@@ -1212,9 +1215,9 @@ class FunctionsGeneratorTest {
         @DisplayName("Java keyword as param name is sanitized")
         void javaKeywordParam() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "some_function",
+                    "family": "CORE", "name": "some_function",
                     "returnType": {"c": "void", "canonical": "void"},
                     "params": [
                       {"name": "int", "cType": "int32_t", "canonical": "int32_t"}
@@ -1232,9 +1235,9 @@ class FunctionsGeneratorTest {
         @DisplayName("a parameter takes the Java type of its C type whatever its name")
         void paramTypeFollowsCTypeNotName() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "functions": [{
-                    "name": "tint_value_split",
+                    "family": "CORE", "name": "tint_value_split",
                     "returnType": {"c": "Temporal **", "canonical": "Temporal **"},
                     "params": [
                       {"name": "temp",     "cType": "const Temporal *", "canonical": "const Temporal *"},
@@ -1258,7 +1261,7 @@ class FunctionsGeneratorTest {
         void outputDirectoryCreated() throws Exception {
             Path deepOutput = tempDir.resolve("a/b/c/GeneratedFunctions.java");
             run.invoke(generator,
-                    writeJson("{\"functions\": []}"),
+                    writeJson("{\"families\": [], \"functions\": []}"),
                     deepOutput.toString());
             assertTrue(Files.exists(deepOutput));
         }
@@ -1266,7 +1269,7 @@ class FunctionsGeneratorTest {
         @Test
         @DisplayName("generated file contains package declaration and imports")
         void fileHeaderCorrect() throws Exception {
-            String out = generateFromJson("{\"functions\": []}");
+            String out = generateFromJson("{\"families\": [], \"functions\": []}");
             assertTrue(out.contains("package functions;"));
             assertTrue(out.contains("import jnr.ffi.Pointer;"));
             assertTrue(out.contains("import jnr.ffi.Memory;"));
@@ -1278,10 +1281,10 @@ class FunctionsGeneratorTest {
         @DisplayName("enum from JSON section is mapped to int in generated code")
         void enumFromJsonSection() throws Exception {
             String json = """
-                {
+                {"families": [],
                   "enums": [{"name": "MyOp", "file": "meos.h", "family": "CORE", "values": [{"name": "MY_OP", "value": 0}]}],
                   "functions": [{
-                    "name": "do_op",
+                    "family": "CORE", "name": "do_op",
                     "returnType": {"c": "void", "canonical": "void"},
                     "params": [
                       {"name": "op", "cType": "MyOp", "canonical": "MyOp"}
@@ -1312,7 +1315,7 @@ class FunctionsGeneratorTest {
 
         // A core function and a pointcloud function, tagged by the IDL family field.
         private static final String FIELD_JSON = """
-            {
+            {"families": ["POINTCLOUD"],
               "functions": [
                 {"name": "temporal_num_instants", "family": "CORE",
                  "returnType": {"c": "int", "canonical": "int"},
@@ -1346,10 +1349,10 @@ class FunctionsGeneratorTest {
         }
 
         @Test
-        @DisplayName("fallback: header basename gates when the family field is absent")
-        void headerFallbackGates() throws Exception {
+        @DisplayName("an entry stating no family stops the generation")
+        void missingFamilyStops() {
             String json = """
-                {
+                {"families": [],
                   "functions": [
                     {"name": "cbuffer_out", "file": "meos_cbuffer.h",
                      "returnType": {"c": "char *", "canonical": "char *"},
@@ -1357,11 +1360,42 @@ class FunctionsGeneratorTest {
                   ]
                 }
                 """;
-            System.setProperty("CBUFFER", "OFF");
+            Throwable t = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> generateFromJson(json)).getCause();
+            assertEquals("the catalog entry cbuffer_out states no family", t.getMessage());
+        }
+
+        @Test
+        @DisplayName("a catalog stating no families stops the generation")
+        void missingFamiliesStops() {
+            Throwable t = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> generateFromJson("{\"functions\": []}")).getCause();
+            assertEquals("the catalog states no families", t.getMessage());
+        }
+
+        @Test
+        @DisplayName("every family the catalog states is gated, S2CELL among them")
+        void catalogFamiliesGate() throws Exception {
+            String json = """
+                {"families": ["S2CELL"],
+                  "functions": [
+                    {"family": "S2CELL", "name": "s2cell_level", "file": "meos_s2cell.h",
+                     "returnType": {"c": "int", "canonical": "int"},
+                     "params": [{"name": "cell", "cType": "uint64_t", "canonical": "uint64_t"}]},
+                    {"family": "CORE", "name": "temporal_num_instants", "file": "meos.h",
+                     "returnType": {"c": "int", "canonical": "int"},
+                     "params": [{"name": "temp", "cType": "const Temporal *", "canonical": "const struct Temporal *"}]}
+                  ]
+                }
+                """;
+            assertTrue(generateFromJson(json).contains("s2cell_level"), "kept by default");
+            System.setProperty("S2CELL", "OFF");
             try {
-                assertFalse(generateFromJson(json).contains("cbuffer_out"));
+                String out = generateFromJson(json);
+                assertFalse(out.contains("s2cell_level"), "S2CELL dropped");
+                assertTrue(out.contains("temporal_num_instants"), "core stays");
             } finally {
-                System.clearProperty("CBUFFER");
+                System.clearProperty("S2CELL");
             }
         }
     }
