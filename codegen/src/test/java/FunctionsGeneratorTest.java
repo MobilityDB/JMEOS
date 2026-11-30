@@ -1399,4 +1399,124 @@ class FunctionsGeneratorTest {
             }
         }
     }
+
+    // =========================================================================
+    // Ownership: the release of every value the caller owns, as the catalog states
+    // =========================================================================
+
+    @Nested
+    @DisplayName("ownership")
+    class OwnershipTests {
+
+        /** A catalog of the given functions and structs. */
+        private String catalog(String functions, String structs) {
+            return "{\"families\": [], \"structs\": [" + structs + "], \"functions\": [" + functions + "]}";
+        }
+
+        /** A function of one const pointer parameter returning a pointer of the given type. */
+        private String returning(String name, String type, String extra) {
+            return """
+                {"family": "CORE", "name": "%s", %s
+                 "returnType": {"c": "%s", "canonical": "%s"},
+                 "params": [{"name": "temp", "cType": "const Temporal *", "canonical": "const Temporal *"}]}
+                """.formatted(name, extra, type, type);
+        }
+
+        @Test
+        @DisplayName("a result the catalog states released by free is released by free")
+        void ownedResultFreed() throws Exception {
+            String out = generateFromJson(catalog(returning("temporal_copy", "Temporal *",
+                    "\"ownership\": \"caller\", \"release\": \"free\","), ""));
+            assertTrue(out.contains("return _own(_result, GeneratedFunctions::_freeAddress);"), out);
+        }
+
+        @Test
+        @DisplayName("a result is released by its type's releaser when that takes the pointer alone")
+        void ownedResultReleasedByItsReleaser() throws Exception {
+            String releaser = """
+                {"family": "CORE", "name": "rtree_free",
+                 "returnType": {"c": "void", "canonical": "void"},
+                 "params": [{"name": "rtree", "cType": "RTree *", "canonical": "RTree *", "ownership": "freed"}]}
+                """;
+            String out = generateFromJson(catalog(returning("rtree_make", "RTree *",
+                    "\"ownership\": \"caller\", \"releasedBy\": \"rtree_free\", \"release\": \"rtree_free\",")
+                    + "," + releaser, ""));
+            assertTrue(out.contains("return _own(_result, _a -> rtree_free(Pointer.wrap(Runtime.getSystemRuntime(), _a)));"), out);
+            assertTrue(out.contains("_disown(rtree);"), "the releaser hands its argument over");
+        }
+
+        @Test
+        @DisplayName("a releaser the binding does not bind leaves the result unreleased")
+        void unboundReleaserLeavesUnreleased() throws Exception {
+            // Beside #ownedResultReleasedByItsReleaser, with no rtree_free in the catalog
+            String out = generateFromJson(catalog(returning("rtree_make", "RTree *",
+                    "\"ownership\": \"caller\", \"releasedBy\": \"rtree_free\", \"release\": \"rtree_free\","), ""));
+            assertFalse(out.contains("return _own(_result"), out);
+        }
+
+        @Test
+        @DisplayName("a releaser taking a count beside the pointer leaves the result unreleased")
+        void countReleaserLeavesUnreleased() throws Exception {
+            String releaser = """
+                {"family": "CORE", "name": "geomval_arr_free",
+                 "returnType": {"c": "void", "canonical": "void"},
+                 "params": [{"name": "arr", "cType": "GeomVal *", "canonical": "GeomVal *", "ownership": "freed"},
+                            {"name": "count", "cType": "int", "canonical": "int"}]}
+                """;
+            String out = generateFromJson(catalog(returning("geomvals", "GeomVal *",
+                    "\"ownership\": \"caller\", \"releasedBy\": \"geomval_arr_free\",") + "," + releaser, ""));
+            assertFalse(out.contains("return _own(_result"), out);
+        }
+
+        @Test
+        @DisplayName("a struct holding a pointer is not one allocation and stays unreleased")
+        void pointerHoldingStructUnreleased() throws Exception {
+            String struct = """
+                {"name": "SkipList", "fields": [{"name": "elems", "canonical": "void *"}]}
+                """;
+            String out = generateFromJson(catalog(returning("skiplist_make", "SkipList *",
+                    "\"ownership\": \"caller\","), struct));
+            assertFalse(out.contains("return _own(_result"), out);
+        }
+
+        @Test
+        @DisplayName("an array is read as views into it and stays unreleased")
+        void arrayUnreleased() throws Exception {
+            String out = generateFromJson(catalog(returning("temporal_instants", "TInstant **",
+                    "\"ownership\": \"caller\",") + "," + returning("tbox_tiles", "TBox *",
+                    "\"ownership\": \"caller\", \"shape\": {\"arrayReturn\": true},"), ""));
+            assertFalse(out.contains("return _own(_result"), out);
+        }
+
+        @Test
+        @DisplayName("a borrowed result is not released")
+        void borrowedUnreleased() throws Exception {
+            String out = generateFromJson(catalog(returning("temporal_start_inst", "const TInstant *",
+                    "\"ownership\": \"borrowed\","), ""));
+            assertFalse(out.contains("return _own(_result"), out);
+        }
+
+        @Test
+        @DisplayName("an argument the call replaces is handed over before the call")
+        void replacedArgumentDisowned() throws Exception {
+            String fn = """
+                {"family": "CORE", "name": "tcount_transfn", "ownership": "caller",
+                 "returnType": {"c": "SkipList *", "canonical": "SkipList *"},
+                 "params": [{"name": "state", "cType": "SkipList *", "canonical": "SkipList *", "ownership": "replaced"},
+                            {"name": "temp", "cType": "const Temporal *", "canonical": "const Temporal *"}]}
+                """;
+            String out = generateFromJson(catalog(fn, ""));
+            int disown = out.indexOf("_disown(state);");
+            int call = out.indexOf(".tcount_transfn(state, temp);");
+            assertTrue(disown >= 0 && call > disown, out);
+        }
+
+        @Test
+        @DisplayName("a Pointer argument stays reachable until the call returns")
+        void pointerArgumentFenced() throws Exception {
+            String out = generateFromJson(catalog(returning("temporal_copy", "Temporal *",
+                    "\"ownership\": \"caller\","), ""));
+            assertTrue(out.contains("java.lang.ref.Reference.reachabilityFence(temp);"), out);
+        }
+    }
 }
