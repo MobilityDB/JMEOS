@@ -81,6 +81,12 @@ public class FunctionsGenerator {
     private final Map<String, String> releaseOf = new HashMap<>();
     /** The arguments each wrapper hands over to MEOS, which frees them or replaces them by its result. */
     private final Map<String, List<String>> consumedOf = new HashMap<>();
+    /**
+     * Function -> the arguments its result reads until it is released
+     * ({@code params[].ownership} borrowed: the cursor rtree_nn_cursor_open answers reads its
+     * tree), which the release of the result holds ({@code _own}), the twin of {@link #consumedOf}.
+     */
+    private final Map<String, List<String>> keptOf = new HashMap<>();
     /** The result types the caller owns that no rule releases, with their count of functions. */
     private final Map<String, Integer> unreleased = new TreeMap<>();
 
@@ -357,14 +363,20 @@ public class FunctionsGenerator {
         for (FunctionDef def : functions) {
             JsonNode fn = entries.get(def.name());
             List<String> consumed = new ArrayList<>();
+            List<String> kept = new ArrayList<>();
             for (JsonNode p : fn.path("params")) {
                 String own = p.path("ownership").asText("");
                 if (own.equals("freed") || own.equals("replaced")) {
                     consumed.add(sanitizeParamName(p.path("name").asText()));
+                } else if (own.equals("borrowed")) {
+                    kept.add(sanitizeParamName(p.path("name").asText()));
                 }
             }
             if (!consumed.isEmpty()) {
                 consumedOf.put(def.name(), consumed);
+            }
+            if (!kept.isEmpty()) {
+                keptOf.put(def.name(), kept);
             }
             if (!fn.path("ownership").asText("").equals("caller") || isStructResultPattern(def)) {
                 continue;
@@ -1059,10 +1071,14 @@ public class FunctionsGenerator {
                 \tprivate static final class _Release implements Runnable {
                 \t\tprivate final long address;
                 \t\tprivate final java.util.function.LongConsumer release;
+                \t\t/** The values the result reads until it is released, held as long as it (#_own). */
+                \t\t@SuppressWarnings("unused")
+                \t\tprivate final Object[] kept;
 
-                \t\t_Release(long address, java.util.function.LongConsumer release) {
+                \t\t_Release(long address, java.util.function.LongConsumer release, Object[] kept) {
                 \t\t\tthis.address = address;
                 \t\t\tthis.release = release;
+                \t\t\tthis.kept = kept;
                 \t\t}
 
                 \t\t@Override
@@ -1073,10 +1089,15 @@ public class FunctionsGenerator {
                 \t\t}
                 \t}
 
-                \t/** Release the value when its Pointer is collected, by the function the catalog names. */
-                \tprivate static Pointer _own(Pointer _p, java.util.function.LongConsumer _release) {
+                \t/**
+                \t * Release the value when its Pointer is collected, by the function the catalog names.
+                \t * The release holds {@code _kept}, the arguments the value reads until it is released
+                \t * ({@code params[].ownership} borrowed): the cleaner keeps it, so them, until the value
+                \t * is collected, and a cursor keeps the tree it walks.
+                \t */
+                \tprivate static Pointer _own(Pointer _p, java.util.function.LongConsumer _release, Object... _kept) {
                 \t\tif (_p == null) return null;
-                \t\t_Release _r = new _Release(_p.address(), _release);
+                \t\t_Release _r = new _Release(_p.address(), _release, _kept);
                 \t\t_OWNED.put(_p.address(), _r);
                 \t\t_CLEANER.register(_p, _r);
                 \t\treturn _p;
@@ -1558,8 +1579,11 @@ public class FunctionsGenerator {
                 String release = releaseOf.get(fn.name);
                 sb.append("\t\treturn _own(_result, ").append(release.equals("free")
                         ? "GeneratedFunctions::_freeAddress"
-                        : "_a -> " + release + "(Pointer.wrap(Runtime.getSystemRuntime(), _a))")
-                  .append(");\n");
+                        : "_a -> " + release + "(Pointer.wrap(Runtime.getSystemRuntime(), _a))");
+                for (String kept : keptOf.getOrDefault(fn.name, List.of())) {
+                    sb.append(", ").append(kept);
+                }
+                sb.append(");\n");
             } else {
                 sb.append("\t\treturn _result;\n");
             }
