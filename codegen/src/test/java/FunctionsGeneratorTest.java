@@ -1512,6 +1512,28 @@ class FunctionsGeneratorTest {
         }
 
         @Test
+        @DisplayName("an argument the result reads until it is released is kept by the result's release")
+        void borrowedArgumentKept() throws Exception {
+            // Beside #ownedResultReleasedByItsReleaser: the cursor reads its tree until closed
+            String releaser = """
+                {"family": "CORE", "name": "rtree_nn_cursor_close",
+                 "returnType": {"c": "void", "canonical": "void"},
+                 "params": [{"name": "cursor", "cType": "RTreeNNCursor *", "canonical": "RTreeNNCursor *", "ownership": "freed"}]}
+                """;
+            String fn = """
+                {"family": "CORE", "name": "rtree_nn_cursor_open", "ownership": "caller",
+                 "release": "rtree_nn_cursor_close", "releasedBy": "rtree_nn_cursor_close",
+                 "returnType": {"c": "RTreeNNCursor *", "canonical": "RTreeNNCursor *"},
+                 "params": [{"name": "rtree", "cType": "const RTree *", "canonical": "const RTree *", "ownership": "borrowed"},
+                            {"name": "query", "cType": "const void *", "canonical": "const void *"}]}
+                """;
+            String out = generateFromJson(catalog(fn + "," + releaser, ""));
+            assertTrue(out.contains("return _own(_result, _a -> rtree_nn_cursor_close("
+                    + "Pointer.wrap(Runtime.getSystemRuntime(), _a)), rtree);"), out);
+            assertFalse(out.contains("_disown(rtree);"), "a borrowed argument stays its owner's");
+        }
+
+        @Test
         @DisplayName("a Pointer argument stays reachable until the call returns")
         void pointerArgumentFenced() throws Exception {
             String out = generateFromJson(catalog(returning("temporal_copy", "Temporal *",
