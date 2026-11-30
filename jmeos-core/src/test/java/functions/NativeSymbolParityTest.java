@@ -87,29 +87,31 @@ class NativeSymbolParityTest {
         return interfaces;
     }
 
-    /** The names the catalog marks as declared by a vendored project's header. */
-    private static Set<String> vendoredNames() {
-        Set<String> names = new HashSet<>();
+    /**
+     * The names the catalog marks as declared by a vendored project's header. The catalog is
+     * read at codegen/input/meos-idl.json, the CATALOG_DEST of tools/refresh.conf, where
+     * tools/regen-from-catalog.sh stages it, as every binding reads its catalog at its own; a
+     * run without it fails naming that path rather than checking less.
+     */
+    private static Set<String> vendoredNames() throws java.io.IOException {
         Path catalog = Paths.get("..", "codegen", "input", "meos-idl.json");
         if (!Files.isReadable(catalog)) {
-            return names; // no catalog to read: require an export for every declaration
+            throw new IllegalStateException("no catalog at " + catalog.toAbsolutePath().normalize()
+                    + ": tools/regen-from-catalog.sh stages the meos-idl.json of the MEOS the jar binds there");
         }
-        try {
-            JsonNode root = new ObjectMapper().readTree(catalog.toFile());
-            for (JsonNode fn : root.path("functions")) {
-                if (fn.path("vendored").asBoolean(false)) {
-                    names.add(fn.path("name").asText());
-                }
+        Set<String> names = new HashSet<>();
+        JsonNode root = new ObjectMapper().readTree(catalog.toFile());
+        for (JsonNode fn : root.path("functions")) {
+            if (fn.path("vendored").asBoolean(false)) {
+                names.add(fn.path("name").asText());
             }
-        } catch (Exception e) {
-            return new HashSet<>(); // unreadable catalog: require an export for every declaration
         }
         return names;
     }
 
     @Test
     @DisplayName("every declared FFI method resolves to an exported libmeos symbol")
-    void everyDeclaredNativeSymbolIsExported() {
+    void everyDeclaredNativeSymbolIsExported() throws java.io.IOException {
         Library library = Library.getCachedInstance(LIBRARY_PATH,
                 Library.LAZY | Library.GLOBAL);
         assertTrue(library != null, "libmeos could not be loaded: " + Library.getLastError());
