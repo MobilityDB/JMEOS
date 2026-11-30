@@ -93,7 +93,7 @@ public class GeneratedClassRoundTripTest {
         assertEquals("48427fffffffffff", v.toString());
         assertEquals("01470000FFFFFFFFFF7F4248", v.asHexWKB((byte) 0));
         assertEquals(v, Quadbin.fromHexWKB(v.asHexWKB((byte) 0)));
-        assertEquals(v, Quadbin.fromWKB(v.asWKB((byte) 0)));
+        assertEquals(v, Quadbin.fromBinary(v.asBinary((byte) 0)));
     }
 
     @Test
@@ -102,7 +102,7 @@ public class GeneratedClassRoundTripTest {
         assertEquals("47c3c444c", v.toString());
         assertEquals("01550000000000C044C4C347", v.asHexWKB((byte) 0));
         assertEquals(v, S2Cell.fromHexWKB(v.asHexWKB((byte) 0)));
-        assertEquals(v, S2Cell.fromWKB(v.asWKB((byte) 0)));
+        assertEquals(v, S2Cell.fromBinary(v.asBinary((byte) 0)));
     }
 
     @Test
@@ -110,7 +110,7 @@ public class GeneratedClassRoundTripTest {
         H3Index v = H3Index.fromText("8a2a1072b59ffff");
         assertEquals("8a2a1072b59ffff", v.toString());
         assertEquals(v, H3Index.fromHexWKB(v.asHexWKB((byte) 0)));
-        assertEquals(v, H3Index.fromWKB(v.asWKB((byte) 0)));
+        assertEquals(v, H3Index.fromBinary(v.asBinary((byte) 0)));
     }
 
     @Test

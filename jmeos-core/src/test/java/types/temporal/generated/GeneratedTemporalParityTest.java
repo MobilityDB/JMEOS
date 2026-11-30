@@ -322,7 +322,7 @@ public class GeneratedTemporalParityTest {
         assertEquals(GeneratedFunctions.temporal_as_mfjson(p, 1, 3, 6, null),
                 g.asMFJSON(1, 3, 6, null));
         // The WKB buffer is returned as a raw pointer.
-        assertNotNull(g.asWKB((byte) 4));
+        assertNotNull(g.asBinary((byte) 4));
     }
 
     @Test
@@ -381,10 +381,10 @@ public class GeneratedTemporalParityTest {
         assertEquals(id(GeneratedFunctions.temporal_from_hexwkb(hex)), id(g.fromHexWKB(hex)));
         assertEquals(id(p), id(g.fromHexWKB(hex)));
 
-        // fromWKB round-trips the WKB bytes, which are the hex string decoded.
-        byte[] wkb = g.asWKB((byte) 4);
+        // fromBinary round-trips the WKB bytes, which are the hex string decoded.
+        byte[] wkb = g.asBinary((byte) 4);
         assertArrayEquals(java.util.HexFormat.of().parseHex(hex), wkb);
-        assertEquals(id(p), id(g.fromWKB(wkb)));
+        assertEquals(id(p), id(g.fromBinary(wkb)));
     }
 
     @Test
