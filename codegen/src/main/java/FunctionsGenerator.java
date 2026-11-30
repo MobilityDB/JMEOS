@@ -73,6 +73,16 @@ public class FunctionsGenerator {
     private final Map<String, String> typedefs = new HashMap<>();
     /** The callback types the catalog defines, each passed to MEOS as the address of a function. */
     private final Set<String> callbackNames = new HashSet<>();
+    /**
+     * The function releasing the result of each wrapper when the collector reclaims it, by
+     * wrapper name, from the ownership the catalog states (MEOS-API parser/ownership.py): the
+     * releasedBy of the result's type, or "free" for a type that is one allocation.
+     */
+    private final Map<String, String> releaseOf = new HashMap<>();
+    /** The arguments each wrapper hands over to MEOS, which frees them or replaces them by its result. */
+    private final Map<String, List<String>> consumedOf = new HashMap<>();
+    /** The result types the caller owns that no rule releases, with their count of functions. */
+    private final Map<String, Integer> unreleased = new TreeMap<>();
 
     // A TimestampTz or a Timestamp is an int64_t the wrapper carries as a java.time value: an
     // OffsetDateTime for the one with a timezone, a LocalDateTime for the one without.
@@ -263,6 +273,12 @@ public class FunctionsGenerator {
             }
         }
         System.out.println("Functions parsed: " + functions.size());
+        collectOwnership(root, functions);
+        System.out.println("Results released when collected: " + releaseOf.size() + " ("
+                + releaseOf.values().stream().filter(r -> !r.equals("free")).count()
+                + " by their type's releaser); arguments handed over in "
+                + consumedOf.size() + " functions");
+        unreleased.forEach((type, n) -> System.out.println("Not released: " + n + " result(s) of " + type));
         if (!returnedStructs.isEmpty()) {
             System.out.println("Structs returned through caller memory, bound with a generated "
                     + "Struct class (" + returnedStructs.size() + "): " + returnedStructs);
@@ -321,6 +337,50 @@ public class FunctionsGenerator {
         String type = cType.replace("const ", "").trim();
         String definition = typedefs.get(type);
         return definition == null ? type : resolveTypedef(definition);
+    }
+
+    /**
+     * Fills {@link #releaseOf} and {@link #consumedOf} from the ownership the catalog states
+     * (MEOS-API parser/ownership.py), as PyMEOS-CFFI's result_release reads it: a result the
+     * caller owns is released by its {@code release}, the function releasing it whole or
+     * "free", and a result stating none (a skip list, a raster, an array read as views into it)
+     * is not released. A string or a byte buffer is copied and freed already, and a releaser
+     * left unbound has no wrapper to call.
+     */
+    private void collectOwnership(JsonNode root, List<FunctionDef> functions) {
+        Map<String, JsonNode> entries = new HashMap<>();
+        for (JsonNode fn : root.path("functions")) {
+            entries.putIfAbsent(fn.path("name").asText(), fn);
+        }
+        Set<String> bound = new HashSet<>();
+        functions.forEach(f -> bound.add(f.name()));
+        for (FunctionDef def : functions) {
+            JsonNode fn = entries.get(def.name());
+            List<String> consumed = new ArrayList<>();
+            for (JsonNode p : fn.path("params")) {
+                String own = p.path("ownership").asText("");
+                if (own.equals("freed") || own.equals("replaced")) {
+                    consumed.add(sanitizeParamName(p.path("name").asText()));
+                }
+            }
+            if (!consumed.isEmpty()) {
+                consumedOf.put(def.name(), consumed);
+            }
+            if (!fn.path("ownership").asText("").equals("caller") || isStructResultPattern(def)) {
+                continue;
+            }
+            String canonical = String.join(" ", fn.path("returnType").path("canonical").asText("").trim().split("\\s+"));
+            String compact = canonical.replace(" ", "");
+            if (compact.equals("char*") || compact.equals("uint8_t*")) {
+                continue;
+            }
+            String release = fn.path("release").asText("");
+            if (release.equals("free") || bound.contains(release)) {
+                releaseOf.put(def.name(), release);
+            } else {
+                unreleased.merge(canonical, 1, Integer::sum);
+            }
+        }
     }
 
     private void collectStructNames(JsonNode root) {
@@ -980,6 +1040,56 @@ public class FunctionsGenerator {
                 \t\tif (_p != null) com.kenai.jffi.MemoryIO.getInstance().freeMemory(_p.address());
                 \t}
 
+                \t/** Free the MEOS allocation at an address, as MEOS's free does. */
+                \tprivate static void _freeAddress(long _address) {
+                \t\tcom.kenai.jffi.MemoryIO.getInstance().freeMemory(_address);
+                \t}
+
+                \t/** The cleaner releasing every MEOS value a wrapper returns to its caller. */
+                \tprivate static final java.lang.ref.Cleaner _CLEANER = java.lang.ref.Cleaner.create();
+
+                \t/** The release of each value Java owns, by its address, until MEOS takes it back. */
+                \tprivate static final java.util.concurrent.ConcurrentHashMap<Long, _Release> _OWNED =
+                \t\t\tnew java.util.concurrent.ConcurrentHashMap<>();
+
+                \t/**
+                \t * The release of one value: it runs once the Pointer holding the value is collected,
+                \t * unless the value was handed to a MEOS call that frees it or replaces it first.
+                \t */
+                \tprivate static final class _Release implements Runnable {
+                \t\tprivate final long address;
+                \t\tprivate final java.util.function.LongConsumer release;
+
+                \t\t_Release(long address, java.util.function.LongConsumer release) {
+                \t\t\tthis.address = address;
+                \t\t\tthis.release = release;
+                \t\t}
+
+                \t\t@Override
+                \t\tpublic void run() {
+                \t\t\tif (_OWNED.remove(address, this)) {
+                \t\t\t\trelease.accept(address);
+                \t\t\t}
+                \t\t}
+                \t}
+
+                \t/** Release the value when its Pointer is collected, by the function the catalog names. */
+                \tprivate static Pointer _own(Pointer _p, java.util.function.LongConsumer _release) {
+                \t\tif (_p == null) return null;
+                \t\t_Release _r = new _Release(_p.address(), _release);
+                \t\t_OWNED.put(_p.address(), _r);
+                \t\t_CLEANER.register(_p, _r);
+                \t\treturn _p;
+                \t}
+
+                \t/**
+                \t * Hand a value to a call that frees it or replaces it by its result: Java no longer
+                \t * releases it. A value Java never owned, one a borrowed result gave, has nothing to hand over.
+                \t */
+                \tprivate static void _disown(Pointer _p) {
+                \t\tif (_p != null) _OWNED.remove(_p.address());
+                \t}
+
                 """);
         sb.append(generateThreadGuard());
         sb.append(generateStructClasses());
@@ -1270,6 +1380,10 @@ public class FunctionsGenerator {
         // thread-local storage, so every thread that reaches the library initialises it for itself.
         sb.append("\t\t").append(GUARD_CALL).append("\n");
         retainedCallbacks.forEach(sb::append);
+        // An argument MEOS frees or replaces by its result is no longer Java's to release.
+        for (String consumed : consumedOf.getOrDefault(fn.name, List.of())) {
+            sb.append("\t\t_disown(").append(consumed).append(");\n");
+        }
 
         // --- Internal allocations ---
         // Determine if we need a Runtime (needed for any Memory.allocateDirect call).
@@ -1358,6 +1472,13 @@ public class FunctionsGenerator {
         for (String paramName : byteInputs) {
             fence.append("\t\tjava.lang.ref.Reference.reachabilityFence(").append(paramName).append("_buf);\n");
         }
+        // A Pointer argument stays reachable until the call returns: once its address is read the
+        // JIT may hold it dead, and the cleaner would release the value while MEOS reads it.
+        for (WrapperParam wp : wparams) {
+            if (wp.interfaceType().equals("Pointer") && wp.wrapperType().equals("Pointer")) {
+                fence.append("\t\tjava.lang.ref.Reference.reachabilityFence(").append(wp.name()).append(");\n");
+            }
+        }
         // MEOS's default error handler, which this call installs, ends the process on an error.
         if (INSTALLS_DEFAULT_ERROR_HANDLER.contains(fn.name)) {
             fence.append("\t\t").append(BINDING_HANDLER_CALL).append("\n");
@@ -1432,6 +1553,13 @@ public class FunctionsGenerator {
             } else if (wrapperReturnType.equals("boolean") && isBoolReturn(fn.retCType)) {
                 // the interface hands back the byte the ABI defines (see the interface emit)
                 sb.append("\t\treturn _result != 0;\n");
+            } else if (releaseOf.containsKey(fn.name) && wrapperReturnType.equals("Pointer")) {
+                // A value the caller owns is released when its Pointer is collected.
+                String release = releaseOf.get(fn.name);
+                sb.append("\t\treturn _own(_result, ").append(release.equals("free")
+                        ? "GeneratedFunctions::_freeAddress"
+                        : "_a -> " + release + "(Pointer.wrap(Runtime.getSystemRuntime(), _a))")
+                  .append(");\n");
             } else {
                 sb.append("\t\treturn _result;\n");
             }
