@@ -1111,6 +1111,22 @@ public class FunctionsGenerator {
                 \t\tif (_p != null) _OWNED.remove(_p.address());
                 \t}
 
+                \t/**
+                \t * Release a value now, once: a value a wrapper returned by the release it registered,
+                \t * which the cleaner then no longer runs, and any other MEOS allocation, an element of
+                \t * an array a result holds or a value MEOS wrote through an out-parameter, by free.
+                \t * Null-safe.
+                \t */
+                \tpublic static void release(Pointer _p) {
+                \t\tif (_p == null) return;
+                \t\t_Release _r = _OWNED.remove(_p.address());
+                \t\tif (_r != null) {
+                \t\t\t_r.release.accept(_r.address);
+                \t\t} else {
+                \t\t\t_freeAddress(_p.address());
+                \t\t}
+                \t}
+
                 """);
         sb.append(generateThreadGuard());
         sb.append(generateStructClasses());
