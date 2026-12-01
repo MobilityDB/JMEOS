@@ -1512,6 +1512,19 @@ class FunctionsGeneratorTest {
         }
 
         @Test
+        @DisplayName("a value released at once is released by the release it registered, once")
+        void releaseTakesTheValueFromTheCleaner() throws Exception {
+            String out = generateFromJson(catalog(returning("temporal_copy", "Temporal *",
+                    "\"ownership\": \"caller\","), ""));
+            int at = out.indexOf("public static void release(Pointer _p) {");
+            assertTrue(at >= 0, out);
+            String body = out.substring(at, out.indexOf("\n\t}\n", at));
+            assertTrue(body.contains("_Release _r = _OWNED.remove(_p.address());"), body);
+            assertTrue(body.contains("_r.release.accept(_r.address);"), body);
+            assertTrue(body.contains("_freeAddress(_p.address());"), body);
+        }
+
+        @Test
         @DisplayName("an argument the result reads until it is released is kept by the result's release")
         void borrowedArgumentKept() throws Exception {
             // Beside #ownedResultReleasedByItsReleaser: the cursor reads its tree until closed

@@ -86,6 +86,23 @@ class ValueReleaseTest {
     }
 
     @Test
+    @DisplayName("a value released at once is no longer released by the cleaner")
+    void releasedValueLeavesTheCleaner() throws Exception {
+        Pointer value = GeneratedFunctions.tfloat_in("1.5@2001-01-01");
+        long address = value.address();
+        GeneratedFunctions.release(value);
+        assertFalse(owned().containsKey(address), "the released value is still owned by Java");
+        WeakReference<Pointer> ref = new WeakReference<>(value);
+        value = null;
+        collect(ref);
+        assertNull(ref.get(), "the Pointer was never collected");
+        // a second release of the address would abort in free (double free detected)
+        for (int i = 0; i < 20; i++) {
+            GeneratedFunctions.release(GeneratedFunctions.tfloat_in("2.5@2001-01-02"));
+        }
+    }
+
+    @Test
     @DisplayName("a state the transition function replaces and the final function frees is released once")
     void aggregateStateHandedOver() throws Exception {
         Pointer state = null;
