@@ -65,6 +65,10 @@ class ObjectClassMembersTest {
                  "{\"inputArrays\": [{\"param\": \"tags\", \"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
                  + " \"element\": {\"c\": \"text *\", \"canonical\": \"text *\"}}]}",
                  param("w", "const struct Widget *"), param("tags", "text **"), param("count", "int")) + ", "
+            + fn("widget_merge", "struct Widget *",
+                 "{\"inputArrays\": [{\"param\": \"ws\", \"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
+                 + " \"element\": {\"c\": \"const struct Widget *\", \"canonical\": \"const struct Widget *\"}}]}",
+                 param("w", "const struct Widget *"), param("ws", "const struct Widget **"), param("count", "int")) + ", "
             + fn("widget_over", "struct Widget *",
                  "{\"inputArrays\": [{\"param\": \"spans\", \"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
                  + " \"element\": {\"c\": \"Span\", \"canonical\": \"Span\"}}]}",
@@ -88,7 +92,8 @@ class ObjectClassMembersTest {
             + "{\"function\": \"widget_scale\", \"ooName\": \"scale\"},"
             + " {\"function\": \"widget_sum\", \"ooName\": \"sum\"},"
             + " {\"function\": \"widget_tag\", \"ooName\": \"tag\"},"
-            + " {\"function\": \"widget_over\", \"ooName\": \"over\"}], \"operators\": ["
+            + " {\"function\": \"widget_over\", \"ooName\": \"over\"},"
+            + " {\"function\": \"widget_merge\", \"ooName\": \"merge\"}], \"operators\": ["
             + "{\"function\": \"add_widget_widget\", \"ooName\": \"add\", \"receiver\": \"left\"},"
             + " {\"function\": \"sub_float_widget\", \"ooName\": \"rsub\", \"receiver\": \"right\"}]},"
             + " \"Gadget\": {\"cType\": \"Gadget\", \"methods\": ["
@@ -138,6 +143,26 @@ class ObjectClassMembersTest {
         assertTrue(widget.contains("public Widget tag(java.util.List<String> tags) {"), widget);
         assertTrue(widget.contains("GeneratedFunctions.cstring_to_text(tags.get(_i))"), widget);
         assertTrue(widget.contains("(tags == null ? 0 : tags.size())"), widget);
+    }
+
+    @Test
+    void theTextsOfAListStayReachableUntilTheCallReturns() {
+        // A C array holds the addresses of the texts only: the cleaner of a text collected before
+        // the call returns would release what MEOS reads.
+        assertTrue(widget.contains("_tagsTexts[_i] = GeneratedFunctions.cstring_to_text(tags.get(_i));"), widget);
+        assertTrue(widget.contains("_tags.putPointer((long) _i * Long.BYTES, _tagsTexts[_i]);"), widget);
+        assertTrue(widget.contains("} finally {\n            java.lang.ref.Reference.reachabilityFence(_tagsTexts);"),
+                widget);
+    }
+
+    @Test
+    void theObjectsOfAListStayReachableUntilTheCallReturns() {
+        // As #theTextsOfAListStayReachableUntilTheCallReturns: each object owns the value whose
+        // address the C array holds.
+        assertTrue(widget.contains("public Widget merge(java.util.List<Widget> ws) {"), widget);
+        assertTrue(widget.contains("_ws.putPointer((long) _i * Long.BYTES, ws.get(_i).getInner());"), widget);
+        assertTrue(widget.contains("} finally {\n            java.lang.ref.Reference.reachabilityFence(ws);"),
+                widget);
     }
 
     @Test

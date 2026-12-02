@@ -413,7 +413,26 @@ public class ObjectClassGenerator {
     private static final Set<String> TEMPORAL_C = Set.of("Temporal", "TInstant", "TSequence", "TSequenceSet");
 
     /** The parameters, the call and the statements before it of one member, as #member builds them. */
-    private record Call(List<ObjectLayerGenerator.Arg> args, List<String> call, String prelude) {}
+    private record Call(List<ObjectLayerGenerator.Arg> args, List<String> call, String prelude, List<String> kept) {
+
+        /**
+         * The body that runs {@code stmts} after the prelude, the values the call reads through a
+         * C array of pointers ({@code kept}) reachable until it returns: a C array holds their
+         * addresses only, and the cleaner of a value collected before the call releases what MEOS
+         * then reads.
+         */
+        String body(String stmts) {
+            if (kept.isEmpty()) {
+                return prelude + stmts;
+            }
+            StringBuilder fence = new StringBuilder();
+            for (String k : kept) {
+                fence.append("            java.lang.ref.Reference.reachabilityFence(").append(k).append(");\n");
+            }
+            return prelude + "        try {\n" + stmts.replaceAll("(?m)^", "    ")
+                    + "        } finally {\n" + fence + "        }\n";
+        }
+    }
 
     /**
      * The classes of the member families, read off the catalog as {@code classgen.py}'s
@@ -533,6 +552,7 @@ public class ObjectClassGenerator {
         List<ObjectLayerGenerator.Arg> args = new ArrayList<>();
         List<String> call = new ArrayList<>(given);
         StringBuilder prelude = new StringBuilder();
+        List<String> kept = new ArrayList<>();
         for (int i = given.size(); i < params.size(); i++) {
             JsonNode p = params.get(i);
             String pname = p.path("name").asText();
@@ -569,12 +589,19 @@ public class ObjectClassGenerator {
                 String buf = "_" + name;
                 String fill;
                 if (elem.replace("const ", "").trim().equals("text *")) {
+                    // Each text is a value the wrapper builds and Java owns
+                    String texts = buf + "Texts";
                     args.add(new ObjectLayerGenerator.Arg("java.util.List<String>", name, buf));
-                    fill = buf + ".putPointer((long) _i * Long.BYTES, GeneratedFunctions.cstring_to_text("
-                            + name + ".get(_i)));";
+                    prelude.append("        Pointer[] ").append(texts).append(" = ").append(name)
+                           .append(" == null ? null : new Pointer[").append(name).append(".size()];\n");
+                    fill = texts + "[_i] = GeneratedFunctions.cstring_to_text(" + name + ".get(_i));\n"
+                            + "                " + buf + ".putPointer((long) _i * Long.BYTES, " + texts + "[_i]);";
+                    kept.add(texts);
                 } else if (held != null) {
+                    // Each element owns its value, which the list keeps
                     args.add(new ObjectLayerGenerator.Arg("java.util.List<" + held + ">", name, buf));
                     fill = buf + ".putPointer((long) _i * Long.BYTES, " + name + ".get(_i).getInner());";
+                    kept.add(name);
                 } else if (elem.matches("int|int32_t|double")) {
                     String jt = elem.equals("double") ? "double" : "int";
                     String width = elem.equals("double") ? "Double.BYTES" : "Integer.BYTES";
@@ -664,7 +691,7 @@ public class ObjectClassGenerator {
             args.add(a);
             call.add(a.callExpr());
         }
-        return new Call(args, call, prelude.toString());
+        return new Call(args, call, prelude.toString(), kept);
     }
 
     /**
@@ -762,7 +789,7 @@ public class ObjectClassGenerator {
             deferred.add(where + " — answer of " + fn);
             return null;
         }
-        return new Method(name, fn, ans[0], !own, c.args(), c.prelude() + ans[1]);
+        return new Method(name, fn, ans[0], !own, c.args(), c.body(ans[1]));
     }
 
     /**
@@ -799,14 +826,13 @@ public class ObjectClassGenerator {
             List<ObjectLayerGenerator.Arg> args = new ArrayList<>();
             args.add(new ObjectLayerGenerator.Arg("java.util.List<" + cls + ">", "values", "values"));
             args.addAll(c.args());
-            String body = c.prelude()
-                    + "        Pointer _state = null;\n"
+            String body = c.body("        Pointer _state = null;\n"
                     + "        for (" + cls + " _v : values) {\n"
                     + "            _state = GeneratedFunctions." + f.path("name").asText() + "("
                     + String.join(", ", c.call()) + ");\n"
                     + "        }\n"
                     + "        if (_state == null) {\n            return null;\n        }\n"
-                    + ans[1];
+                    + ans[1]);
             out.add(new Method(name, f.path("name").asText(), ans[0], true, args, body));
         }
         return out;
