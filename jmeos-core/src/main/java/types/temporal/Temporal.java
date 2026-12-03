@@ -1300,13 +1300,13 @@ public abstract class Temporal<V extends Serializable> implements Serializable, 
      *  <p>
      *
      *         MEOS Functions:
-     *             <li>temporal_dyntimewarp_distance</li>
+     *             <li>temporal_dyn_time_warp_distance</li>
      *
      * @param other A temporal object to compare to "this".
      * @return A {@link Float} with the Dynamic Time Warp distance.
      */
     public float dyntimewarp_distance(Temporal other){
-        return (float) GeneratedFunctions.temporal_dyntimewarp_distance(this.inner,other.getInner(), true);
+        return (float) GeneratedFunctions.temporal_dyn_time_warp_distance(this.inner,other.getInner(), true);
     }
 
     /**
@@ -1332,8 +1332,8 @@ public abstract class Temporal<V extends Serializable> implements Serializable, 
      * @param sync synchronization
      * @return a new Pointer object
      */
-    public Pointer temporal_simplify_dp(Pointer temp, double dist, boolean sync){
-        return GeneratedFunctions.temporal_simplify_dp(temp,dist,sync);
+    public Pointer temporal_douglas_peucker_simplify(Pointer temp, double dist, boolean sync){
+        return GeneratedFunctions.temporal_douglas_peucker_simplify(temp,dist,sync);
     }
 
     /* ------------------------- Split Operations ----------------------------------- */
