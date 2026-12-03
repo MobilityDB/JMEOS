@@ -116,14 +116,14 @@ public class GeneratedTemporalParityTest {
         assertEquals(GeneratedFunctions.temporal_lower_inc(p), g.lowerInc());
         assertEquals(GeneratedFunctions.temporal_upper_inc(p), g.upperInc());
         assertEquals(id(GeneratedFunctions.temporal_derivative(p)), id(g.derivative()));
-        assertEquals(id(GeneratedFunctions.temporal_simplify_dp(p, 1.0, false)),
-                id(g.simplifyDp(1.0, false)));
-        assertEquals(id(GeneratedFunctions.temporal_simplify_max_dist(p, 1.0, false)),
-                id(g.simplifyMaxDist(1.0, false)));
-        assertEquals(id(GeneratedFunctions.temporal_simplify_min_dist(p, 1.0)),
-                id(g.simplifyMinDist(1.0)));
-        assertEquals(id(GeneratedFunctions.temporal_ext_kalman_filter(p, 1.0, 1.0, 1.0, false)),
-                id(g.extKalmanFilter(1.0, 1.0, 1.0, false)));
+        assertEquals(id(GeneratedFunctions.temporal_douglas_peucker_simplify(p, 1.0, false)),
+                id(g.douglasPeuckerSimplify(1.0, false)));
+        assertEquals(id(GeneratedFunctions.temporal_max_dist_simplify(p, 1.0, false)),
+                id(g.maxDistSimplify(1.0, false)));
+        assertEquals(id(GeneratedFunctions.temporal_min_dist_simplify(p, 1.0)),
+                id(g.minDistSimplify(1.0)));
+        assertEquals(id(GeneratedFunctions.temporal_extended_kalman_filter(p, 1.0, 1.0, 1.0, false)),
+                id(g.extendedKalmanFilter(1.0, 1.0, 1.0, false)));
     }
 
     @Test
@@ -423,10 +423,10 @@ public class GeneratedTemporalParityTest {
         GeneratedTemporal g = gen(a);
         Runtime rt = Runtime.getSystemRuntime();
 
-        // frechetPath folds the Match array into records; compare each to the raw {i, j} pair.
+        // frechetDistancePath folds the Match array into records; compare each to the raw {i, j} pair.
         Pointer c = Memory.allocate(rt, Integer.BYTES);
-        Pointer arr = GeneratedFunctions.temporal_frechet_path(pa, b.getInner(), true, c);
-        List<GeneratedTemporal.Match> path = g.frechetPath(b, true);
+        Pointer arr = GeneratedFunctions.temporal_frechet_distance_path(pa, b.getInner(), true, c);
+        List<GeneratedTemporal.Match> path = g.frechetDistancePath(b, true);
         assertEquals(c.getInt(0), path.size());
         for (int i = 0; i < path.size(); i++) {
             assertEquals(arr.getInt((long) i * 8), path.get(i).i());
@@ -435,7 +435,7 @@ public class GeneratedTemporalParityTest {
 
         // The dynamic-time-warp path folds the same way.
         Pointer c2 = Memory.allocate(rt, Integer.BYTES);
-        GeneratedFunctions.temporal_dyntimewarp_path(pa, b.getInner(), true, c2);
+        GeneratedFunctions.temporal_dyn_time_warp_path(pa, b.getInner(), true, c2);
         assertEquals(c2.getInt(0), g.dynTimeWarpPath(b, true).size());
     }
 
