@@ -1,19 +1,28 @@
 name: Publish the jar
 
 # The jar the JVM consumers bind reaches them as a release asset rather than as a
-# file in the tree. Publishing a release builds it and attaches it; a manual run
-# builds it and keeps it as a run artifact, so the path is exercisable without
-# cutting a release.
+# file in the tree. A run builds it from the MobilityDB ref it is given: a release
+# of the ecosystem is a tag of MobilityDB, and every binding releases from that tag,
+# so the tag is the one statement of the commit a release binds. Given a release of
+# this repository, the run attaches the jars to it; without one it keeps them on the
+# run, so the path is exercisable without cutting a release.
 #
 # It is built by tools/regen-from-catalog.sh, the same script CI and
 # tools/refresh-from-master.sh call, against a catalog and a libmeos derived from
-# one MobilityDB commit in this run — so a published jar carries the surface that
-# commit defines, and the script's own check refuses a jar whose suite did not run.
+# that one MobilityDB ref — so a published jar carries the surface the ref defines,
+# and the script's own check refuses a jar whose suite did not run.
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
+    inputs:
+      mobilitydb-ref:
+        description: MobilityDB tag the release binds (a branch or SHA for a trial)
+        required: true
+        default: master
+      release:
+        description: Tag of the release of this repository to attach the jars to (empty keeps them on the run)
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -42,7 +51,7 @@ jobs:
         id: provision
         uses: MobilityDB/MEOS-API/.github/actions/provision-meos@master
         with:
-          mobilitydb-ref: master
+          mobilitydb-ref: ${{ inputs.mobilitydb-ref }}
           build-libmeos: "true"
 
       - name: Build the jar
@@ -55,19 +64,21 @@ jobs:
       # states which surface the published jar carries.
       - name: Name the surface the jar carries
         run: |
+          echo "MobilityDB ref: ${{ inputs.mobilitydb-ref }}"
           python3 -c "import json;print('MobilityDB commit:', json.load(open('codegen/input/meos-idl.json'))['sourceCommit'])"
           ls -l jar/
 
-      # A release gets the assets attached to it; a manual run keeps them on the
-      # run, which is what makes this workflow exercisable without a release.
+      # A run given a release attaches the assets to it; a run given none keeps
+      # them on the run, which is what makes this workflow exercisable without a
+      # release.
       - name: Attach the jars to the release
-        if: github.event_name == 'release'
+        if: inputs.release != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.event.release.tag_name }}" jar/JMEOS.jar jar/JMEOS-fat.jar --clobber
+        run: gh release upload "${{ inputs.release }}" jar/JMEOS.jar jar/JMEOS-fat.jar --clobber
 
       - name: Keep the jars on the run
-        if: github.event_name != 'release'
+        if: inputs.release == ''
         uses: actions/upload-artifact@v7
         with:
           name: jmeos-jars
