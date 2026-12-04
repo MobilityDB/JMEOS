@@ -26,6 +26,8 @@
 package utils;
 
 import jnr.ffi.LibraryLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.*;
 import java.net.URL;
@@ -39,6 +41,8 @@ import java.net.URL;
  * @since 13/08/2023
  */
 public class JarLibraryLoader<T> {
+
+	private static final Logger logger = LoggerFactory.getLogger(JarLibraryLoader.class);
 
 	private final Class<T> libraryClass;
 	private final String libraryName;
@@ -132,12 +136,12 @@ public class JarLibraryLoader<T> {
 		String libraryPath;
 		String libName;
 		if (System.getenv("GITHUB_WORKFLOW") != null) {
-			System.out.println("Running on GitHub Workflow");
+			logger.debug("Running on GitHub Workflow");
 			// Use the LD_LIBRARY_PATH to locate the library
 			String ldLibraryPath = System.getenv("LD_LIBRARY_PATH");
 			if (ldLibraryPath != null && !ldLibraryPath.isEmpty()) {
 				libraryPath = ldLibraryPath;
-				System.out.println("GitHub workflow remote environment path: " + libraryPath);
+				logger.debug("GitHub workflow remote environment path: " + libraryPath);
 			} else {
 				throw new RuntimeException("LD_LIBRARY_PATH is not set in GitHub Actions environment");
 			}
@@ -145,17 +149,17 @@ public class JarLibraryLoader<T> {
 		}
 		else {
 		if (getOSName().equals("Linux")) {
-			System.out.println("Running on Linux");
+			logger.debug("Running on Linux");
 			libraryPath = projectPath + "/src";
-			System.out.println("Linux library path: " + libraryPath);
+			logger.debug("Linux library path: " + libraryPath);
 //			copyFileFromJar("/jmeos/lib", projectPath + "/src/lib");
 //          System.out.println("File copied successfully to: " + projectPath + "/src/lib");
 //          return LibraryLoader.create(libraryClass).search(projectPath + "/src/lib").load(libraryName);
 			libName= "libmeos.so";
         } else if (getOSName().equals("Running on Windows")) {
-			System.out.println("In Windows");
+			logger.debug("In Windows");
 			libraryPath = projectPath + "\\src\\lib";
-			System.out.println("Looking for library at: " + projectPath + libraryPath);
+			logger.debug("Looking for library at: " + projectPath + libraryPath);
 //			return LibraryLoader.create(libraryClass).search(projectPath + "\\src\\lib").load(libraryName);
 			libName= "libmeos.so";
 		} else {
@@ -164,7 +168,7 @@ public class JarLibraryLoader<T> {
 		}
 
 		try {
-			System.out.println("Loading library from: " + libraryPath);
+			logger.debug("Loading library from: " + libraryPath);
 			return LibraryLoader.create(libraryClass).search(libraryPath).load(libName);
 		}
 		catch (Exception e) {
