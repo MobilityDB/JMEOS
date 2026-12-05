@@ -47,15 +47,13 @@ JMEOS/
 │   │   └── meos-idl.json            ← MEOS-API catalog, staged by tools/regen-from-catalog.sh
 │   ├── src/main/java/
 │   │   ├── FunctionsGenerator.java  ← the FFI, functions.GeneratedFunctions
-│   │   ├── ObjectLayerGenerator.java
-│   │   └── ObjectClassGenerator.java
+│   │   └── ObjectClassGenerator.java ← the object layer, the package types
 │   ├── GENERATION.md                ← how the binding is generated
 │   └── pom.xml
 ├── jmeos-core/                      ← Main JMEOS library module
 │   ├── src/
 │   │   ├── main/java/               ← Library source code
 │   │   │   ├── functions/           ← JmeosVersion, the MEOS error handler and its exceptions
-│   │   │   ├── types/               ← Spatiotemporal types
 │   │   │   └── utils/
 │   │   └── test/java/               ← Unit tests
 │   └── pom.xml

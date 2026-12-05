@@ -61,6 +61,8 @@ class ObjectClassMembersTest {
                  param("w", "const struct Widget *")) + ", "
             + fn("widget_sum", "bool", "{\"outParams\": [\"result\"]}", param("w", "const struct Widget *"),
                  param("result", "double *")) + ", "
+            + fn("widget_part_n", "bool", "{\"outParams\": [\"result\"]}", param("w", "const struct Widget *"),
+                 param("n", "int"), param("result", "struct Widget **")) + ", "
             + fn("widget_tag", "struct Widget *",
                  "{\"inputArrays\": [{\"param\": \"tags\", \"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
                  + " \"element\": {\"c\": \"text *\", \"canonical\": \"text *\"}}]}",
@@ -77,7 +79,21 @@ class ObjectClassMembersTest {
                  param("w", "const struct Widget *"), param("band", "int")) + ", "
             + fn("widget_union_finalfn", "struct Widget *", "{}", param("state", "WidgetState *")) + ", "
             + fn("gadget_scale", "struct Gadget *", "{}", param("g", "const struct Gadget *"),
-                 param("d", "double"))
+                 param("d", "double")) + ", "
+            + fn("widget_parts", "struct Widget **",
+                 "{\"arrayReturn\": {\"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
+                 + " \"element\": {\"c\": \"struct Widget *\", \"canonical\": \"struct Widget *\"}},"
+                 + " \"outParams\": [\"count\"]}",
+                 param("w", "const struct Widget *"), param("count", "int *")) + ", "
+            + fn("widget_split", "struct Widget **",
+                 "{\"arrayReturn\": {\"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
+                 + " \"element\": {\"c\": \"struct Widget *\", \"canonical\": \"struct Widget *\"}},"
+                 + " \"outputArrays\": [{\"param\": \"vbins\"}, {\"param\": \"gbins\"},"
+                 + " {\"param\": \"tbins\"}], \"nullable\": [\"vbins\", \"gbins\"],"
+                 + " \"outParams\": [\"vbins\", \"gbins\", \"tbins\", \"count\"]}",
+                 param("w", "const struct Widget *"), param("vbins", "double **"),
+                 param("gbins", "struct Widget ***"), param("tbins", "TimestampTz **"),
+                 param("count", "int *"))
             + "], \"aggregates\": [{\"sqlName\": \"widgetUnion\", \"args\": [\"widget\", \"integer\"],"
             + " \"transition\": {\"meos\": \"widget_union_transfn\"}, \"final\": {\"meos\": \"widget_union_finalfn\"}},"
             + " {\"sqlName\": \"widgetMerge\", \"altSqlName\": \"widgetMergeAgg\", \"args\": [\"widget\"],"
@@ -91,11 +107,15 @@ class ObjectClassMembersTest {
             + " \"classes\": {\"Widget\": {\"cType\": \"Widget\", \"methods\": ["
             + "{\"function\": \"widget_scale\", \"ooName\": \"scale\"},"
             + " {\"function\": \"widget_sum\", \"ooName\": \"sum\"},"
+            + " {\"function\": \"widget_part_n\", \"ooName\": \"partN\"},"
             + " {\"function\": \"widget_tag\", \"ooName\": \"tag\"},"
             + " {\"function\": \"widget_over\", \"ooName\": \"over\"},"
-            + " {\"function\": \"widget_merge\", \"ooName\": \"merge\"}], \"operators\": ["
+            + " {\"function\": \"widget_merge\", \"ooName\": \"merge\"},"
+            + " {\"function\": \"widget_parts\", \"ooName\": \"parts\"},"
+            + " {\"function\": \"widget_split\", \"ooName\": \"split\"}], \"operators\": ["
             + "{\"function\": \"add_widget_widget\", \"ooName\": \"add\", \"receiver\": \"left\"},"
             + " {\"function\": \"sub_float_widget\", \"ooName\": \"rsub\", \"receiver\": \"right\"}]},"
+            + " \"Span\": {\"cType\": \"Span\", \"methods\": []},"
             + " \"Gadget\": {\"cType\": \"Gadget\", \"methods\": ["
             + "{\"function\": \"gadget_scale\", \"ooName\": \"scale\"}]}}}}";
 
@@ -107,8 +127,7 @@ class ObjectClassMembersTest {
         Path out = Files.createTempDirectory("object-class-members");
         try {
             ObjectClassGenerator g = new ObjectClassGenerator(new ObjectMapper().readTree(CATALOG));
-            g.memberFamilies.add("FAM");
-            g.run(out, out.resolve("hand"));
+            g.run(out);
             widget = Files.readString(out.resolve("Widget.java"));
             gadget = Files.readString(out.resolve("Gadget.java"));
         } finally {
@@ -136,6 +155,16 @@ class ObjectClassMembersTest {
     void aSingleOutParameterIsAnsweredBoxed() {
         assertTrue(widget.contains("public Double sum() {"), widget);
         assertTrue(widget.contains("return _r == null ? null : _r.getDouble(0);"), widget);
+    }
+
+    @Test
+    void aPointerOutParameterIsTheObjectTheFlatLayerAnswers() {
+        // As #aSingleOutParameterIsAnsweredBoxed, over a pointer: GeneratedFunctions reads the
+        // address the out-parameter holds, so the member wraps that pointer itself; reading through
+        // it again takes the value's first bytes for an address.
+        assertTrue(widget.contains("public Widget partN(int n) {"), widget);
+        assertTrue(widget.contains("return _r == null ? null : new Widget(_r);"), widget);
+        assertFalse(widget.contains("_r.getPointer(0)"), widget);
     }
 
     @Test
@@ -169,8 +198,8 @@ class ObjectClassMembersTest {
     void anArrayOfStructsCopiesEachElementAtItsStride() {
         // As #anArrayTheCatalogStatesIsAListWhoseSizeIsItsCount, over a struct of two doubles.
         assertTrue(widget.contains(
-                "public Widget over(java.util.List<? extends types.collections.base.Span<?>> spans) {"), widget);
-        assertTrue(widget.contains("spans.get(_i).get_inner().get(0, _bytes, 0, 16);"), widget);
+                "public Widget over(java.util.List<? extends Span> spans) {"), widget);
+        assertTrue(widget.contains("spans.get(_i).getInner().get(0, _bytes, 0, 16);"), widget);
         assertTrue(widget.contains("_spans.put((long) _i * 16, _bytes, 0, 16);"), widget);
     }
 
@@ -185,7 +214,30 @@ class ObjectClassMembersTest {
     }
 
     @Test
-    void aClassOfAFamilyNotNamedHasNoMembers() {
-        assertFalse(gadget.contains("scale("), gadget);
+    void everyClassCarriesItsMembers() {
+        assertTrue(gadget.contains("public Gadget scale(double d) {"), gadget);
+    }
+
+    @Test
+    void anArrayResultIsAListOfItsElements() {
+        assertTrue(widget.contains("public java.util.List<Widget> parts() {"), widget);
+        assertTrue(widget.contains("GeneratedFunctions.widget_parts(getInner(), _count)"), widget);
+        assertTrue(widget.contains("int _n = _count.getInt(0);"), widget);
+        assertTrue(widget.contains("_out.add(new Widget(_r.getPointer((long) _i * Long.BYTES)));"), widget);
+        assertTrue(widget.contains("com.kenai.jffi.MemoryIO.getInstance().freeMemory(_r.address());"), widget);
+    }
+
+    @Test
+    void theBinsOfASplitAreNotAnsweredAndFreed() {
+        // As #anArrayResultIsAListOfItsElements, the parts answered; bins of scalars read into a
+        // slot whose array is freed once the call returns, nullable or not, and nullable bins of
+        // pointers NULL.
+        assertTrue(widget.contains("public java.util.List<Widget> split() {"), widget);
+        assertTrue(widget.contains("GeneratedFunctions.widget_split(getInner(), _vbins, null, _tbins, _count)"),
+                widget);
+        assertTrue(widget.contains("com.kenai.jffi.MemoryIO.getInstance().freeMemory(_vbins.getLong(0));"),
+                widget);
+        assertTrue(widget.contains("com.kenai.jffi.MemoryIO.getInstance().freeMemory(_tbins.getLong(0));"),
+                widget);
     }
 }
