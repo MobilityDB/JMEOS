@@ -287,6 +287,12 @@ public interface TText {
     /* ------------------------- Ever and Always Comparisons ------------------- */
 
 
+    /** @deprecated Use {@link #aEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean always_equal(String value){
+    	return aEqual(value);
+    }
+
     /**
      * Returns whether the values of "this" are always equal to "value".
      *
@@ -298,8 +304,14 @@ public interface TText {
      * @return "True" if the values of "this" are always equal to "value",
      * 	 *             "False" otherwise.
      */
-    default boolean always_equal(String value){
+    default boolean aEqual(String value){
         return GeneratedFunctions.always_eq_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value)) > 0;
+    }
+
+    /** @deprecated Use {@link #aNotEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean always_not_equal(String value){
+    	return aNotEqual(value);
     }
 
     /**
@@ -313,10 +325,16 @@ public interface TText {
      * @return "True" if the values of "this" are always not equal to "value",
      * 	 *             "False" otherwise.
      */
-    default boolean always_not_equal(String value){
+    default boolean aNotEqual(String value){
         return (GeneratedFunctions.always_ne_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value))) > 0;
     }
 
+
+    /** @deprecated Use {@link #aLessThan}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean always_less(String value){
+    	return aLessThan(value);
+    }
 
     /**
      * Returns whether the values of "this" are always less than "value".
@@ -329,10 +347,16 @@ public interface TText {
      * @return "True" if the values of "this" are always less than "value",
      * 	 *             "False" otherwise.
      */
-    default boolean always_less(String value){
+    default boolean aLessThan(String value){
         return GeneratedFunctions.always_lt_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value)) > 0;
     }
 
+
+    /** @deprecated Use {@link #aLessEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean always_less_or_equal(String value){
+    	return aLessEqual(value);
+    }
 
     /**
      * Returns whether the values of "this" are always less than or equal to
@@ -346,8 +370,14 @@ public interface TText {
      * @return "True" if the values of "this" are always less than or equal to
      * 	 *             "value", "False" otherwise.
      */
-    default boolean always_less_or_equal(String value){
+    default boolean aLessEqual(String value){
         return GeneratedFunctions.always_le_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value)) > 0;
+    }
+
+    /** @deprecated Use {@link #aGreaterEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean always_greater_or_equal(String value){
+    	return aGreaterEqual(value);
     }
 
     /**
@@ -362,8 +392,14 @@ public interface TText {
      * @return "True" if the values of "this" are always greater than or equal to
      * 	 *             "value", "False" otherwise.
      */
-    default boolean always_greater_or_equal(String value){
+    default boolean aGreaterEqual(String value){
         return (GeneratedFunctions.always_ge_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value))) > 0;
+    }
+
+    /** @deprecated Use {@link #aGreaterThan}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean always_greater(String value){
+    	return aGreaterThan(value);
     }
 
     /**
@@ -377,8 +413,14 @@ public interface TText {
      * @return "True" if the values of "this" are always greater than "value",
      * 	 *            " `False`" otherwise.
      */
-    default boolean always_greater(String value){
+    default boolean aGreaterThan(String value){
         return (GeneratedFunctions.always_gt_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value))) > 0;
+    }
+
+    /** @deprecated Use {@link #eLessThan}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean ever_less(String value){
+    	return eLessThan(value);
     }
 
     /**
@@ -392,10 +434,16 @@ public interface TText {
      * @return "True" if the values of "this" are ever less than "value",
      * 	 *             "False" otherwise.
      */
-    default boolean ever_less(String value){
+    default boolean eLessThan(String value){
         return GeneratedFunctions.ever_lt_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value)) > 0;
     }
 
+
+    /** @deprecated Use {@link #eLessEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean ever_less_or_equal(String value){
+    	return eLessEqual(value);
+    }
 
     /**
      * Returns whether the values of "this" are ever less than or equal to
@@ -409,10 +457,16 @@ public interface TText {
      * @return "True" if the values of "this" are ever less than or equal to
      * 	 *             "value", "False" otherwise.
      */
-    default boolean ever_less_or_equal(String value){
+    default boolean eLessEqual(String value){
         return GeneratedFunctions.ever_le_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value)) > 0;
     }
 
+
+    /** @deprecated Use {@link #eEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean ever_equal(String value){
+    	return eEqual(value);
+    }
 
     /**
      * Returns whether the values of "this" are ever equal to "value".
@@ -425,8 +479,14 @@ public interface TText {
      * @return "True" if the values of "this" are ever equal to "value", "False"
      * 	 *             otherwise.
      */
-    default boolean ever_equal(String value){
+    default boolean eEqual(String value){
         return GeneratedFunctions.ever_eq_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value)) > 0;
+    }
+
+    /** @deprecated Use {@link #eNotEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean ever_not_equal(String value){
+    	return eNotEqual(value);
     }
 
     /**
@@ -440,8 +500,14 @@ public interface TText {
      * @return "True" if the values of "this" are ever not equal to "value",
      * 	 *             "False" otherwise.
      */
-    default boolean ever_not_equal(String value){
+    default boolean eNotEqual(String value){
         return (GeneratedFunctions.ever_ne_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value))) > 0;
+    }
+
+    /** @deprecated Use {@link #eGreaterEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean ever_greater_or_equal(String value){
+    	return eGreaterEqual(value);
     }
 
     /**
@@ -456,8 +522,14 @@ public interface TText {
      * @return "True" if the values of "this" are ever greater than or equal to
      * 	 *             "value", "False" otherwise.
      */
-    default boolean ever_greater_or_equal(String value){
+    default boolean eGreaterEqual(String value){
         return (GeneratedFunctions.ever_ge_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value))) > 0;
+    }
+
+    /** @deprecated Use {@link #eGreaterThan}, the name chapter 18 gives it. */
+    @Deprecated
+    default boolean ever_greater(String value){
+    	return eGreaterThan(value);
     }
 
     /**
@@ -471,7 +543,7 @@ public interface TText {
      * @return "True" if the values of "this" are ever greater than "value",
      * 	 *             "False" otherwise.
      */
-    default boolean ever_greater(String value){
+    default boolean eGreaterThan(String value){
         return (GeneratedFunctions.ever_gt_ttext_text(getTextInner(),GeneratedFunctions.cstring_to_text(value))) > 0;
     }
 
@@ -487,7 +559,7 @@ public interface TText {
      * 	 *             "False" otherwise.
      */
     default boolean never_equal(String value){
-        return ! (this.ever_equal(value));
+        return ! (this.eEqual(value));
     }
 
 
@@ -518,7 +590,7 @@ public interface TText {
      * 	 *             "False" otherwise.
      */
     default boolean never_less(String value){
-        return ! (this.ever_less(value));
+        return ! (this.eLessThan(value));
     }
 
 
@@ -535,7 +607,7 @@ public interface TText {
      * 	 *             "value", "False" otherwise.
      */
     default boolean never_less_or_equal(String value){
-        return ! (this.ever_less_or_equal(value));
+        return ! (this.eLessEqual(value));
     }
 
     /**
@@ -551,7 +623,7 @@ public interface TText {
      * 	 *             "value", "False" otherwise.
      */
     default boolean never_greater_or_equal(String value){
-        return ! (this.ever_greater_or_equal(value));
+        return ! (this.eGreaterEqual(value));
     }
 
     /**
@@ -566,7 +638,7 @@ public interface TText {
      * 	 *             "False" otherwise.
      */
     default boolean never_greater(String value){
-        return ! (this.ever_greater(value));
+        return ! (this.eGreaterThan(value));
     }
 
 

@@ -389,7 +389,7 @@ public class TFloatTest {
 
 
 
-    private static Stream<Arguments> always_equal() throws SQLException {
+    private static Stream<Arguments> aEqual() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1.5f, true ),
@@ -403,7 +403,7 @@ public class TFloatTest {
 
 
 
-    private static Stream<Arguments> ever_equal() throws SQLException {
+    private static Stream<Arguments> eEqual() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1.5f, true ),
@@ -417,7 +417,7 @@ public class TFloatTest {
 
 
 
-    private static Stream<Arguments> ever_greater() throws SQLException {
+    private static Stream<Arguments> eGreaterThan() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1.5f, false ),
@@ -883,34 +883,34 @@ public class TFloatTest {
 
 
     @ParameterizedTest(name ="source={0}, type={1}, arg={2}, expected={3}")
-    @MethodSource("always_equal")
+    @MethodSource("aEqual")
     void testAlwaysEqual(Temporal source, String type, float arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloat)source).always_equal(arg),expected);
+        assertEquals(((TFloat)source).aEqual(arg),expected);
         assertEquals(((TFloat)source).never_not_equal(arg),expected);
-        assertEquals(((TFloat)source).ever_not_equal(arg),! expected);
+        assertEquals(((TFloat)source).eNotEqual(arg),! expected);
     }
 
 
 
 
     @ParameterizedTest(name ="source={0}, type={1}, arg={2}, expected={3}")
-    @MethodSource("ever_equal")
+    @MethodSource("eEqual")
     void testEverEqual(Temporal source, String type, float arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloat)source).ever_equal(arg),expected);
-        assertEquals(((TFloat)source).always_not_equal(arg),!expected);
+        assertEquals(((TFloat)source).eEqual(arg),expected);
+        assertEquals(((TFloat)source).aNotEqual(arg),!expected);
         assertEquals(((TFloat)source).never_equal(arg),! expected);
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, arg={2}, expected={3}")
-    @MethodSource("ever_greater")
+    @MethodSource("eGreaterThan")
     void testEverGreater(Temporal source, String type, float arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloat)source).always_less(arg),expected);
+        assertEquals(((TFloat)source).aLessThan(arg),expected);
         assertEquals(((TFloat)source).never_greater_or_equal(arg),expected);
-        assertEquals(((TFloat)source).ever_greater_or_equal(arg),! expected);
+        assertEquals(((TFloat)source).eGreaterEqual(arg),! expected);
     }
 
 

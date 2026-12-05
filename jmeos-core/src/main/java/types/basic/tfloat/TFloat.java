@@ -317,6 +317,12 @@ public interface TFloat extends TNumber {
     /* ------------------------- Ever and Always Comparisons ------------------- */
 
 
+	/** @deprecated Use {@link #aEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_equal(float value){
+		return aEqual(value);
+	}
+
 	/**
 	 * Returns whether the values of "this" are always equal to "value".
 	 *
@@ -328,8 +334,14 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are always equal to "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean always_equal(float value){
+	default boolean aEqual(float value){
 		return GeneratedFunctions.always_eq_tfloat_float(getNumberInner(),value) > 0;
+	}
+
+	/** @deprecated Use {@link #aNotEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_not_equal(float value){
+		return aNotEqual(value);
 	}
 
 	/**
@@ -343,10 +355,16 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are always not equal to "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean always_not_equal(float value){
+	default boolean aNotEqual(float value){
 		return (GeneratedFunctions.always_ne_tfloat_float(getNumberInner(),value)) > 0;
 	}
 
+
+	/** @deprecated Use {@link #aLessThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_less(float value){
+		return aLessThan(value);
+	}
 
 	/**
 	 * Returns whether the values of "this" are always less than "value".
@@ -359,10 +377,16 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are always less than "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean always_less(float value){
+	default boolean aLessThan(float value){
 		return GeneratedFunctions.always_lt_tfloat_float(getNumberInner(),value) > 0;
 	}
 
+
+	/** @deprecated Use {@link #aLessEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_less_or_equal(float value){
+		return aLessEqual(value);
+	}
 
 	/**
 	 * Returns whether the values of "this" are always less than or equal to
@@ -376,8 +400,14 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are always less than or equal to
 	 * 	 *             "value", "False" otherwise.
 	 */
-	default boolean always_less_or_equal(float value){
+	default boolean aLessEqual(float value){
 		return GeneratedFunctions.always_le_tfloat_float(getNumberInner(),value) > 0;
+	}
+
+	/** @deprecated Use {@link #aGreaterEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_greater_or_equal(float value){
+		return aGreaterEqual(value);
 	}
 
 	/**
@@ -392,8 +422,14 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are always greater than or equal to
 	 * 	 *             "value", "False" otherwise.
 	 */
-	default boolean always_greater_or_equal(float value){
+	default boolean aGreaterEqual(float value){
 		return (GeneratedFunctions.always_ge_tfloat_float(getNumberInner(),value)) > 0;
+	}
+
+	/** @deprecated Use {@link #aGreaterThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_greater(float value){
+		return aGreaterThan(value);
 	}
 
 	/**
@@ -407,8 +443,14 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are always greater than "value",
 	 * 	 *            " `False`" otherwise.
 	 */
-	default boolean always_greater(float value){
+	default boolean aGreaterThan(float value){
 		return (GeneratedFunctions.always_gt_tfloat_float(getNumberInner(),value)) > 0;
+	}
+
+	/** @deprecated Use {@link #eLessThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_less(float value){
+		return eLessThan(value);
 	}
 
 	/**
@@ -422,10 +464,16 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are ever less than "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean ever_less(float value){
+	default boolean eLessThan(float value){
 		return GeneratedFunctions.ever_lt_tfloat_float(getNumberInner(),value) > 0;
 	}
 
+
+	/** @deprecated Use {@link #eLessEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_less_or_equal(float value){
+		return eLessEqual(value);
+	}
 
 	/**
 	 * Returns whether the values of "this" are ever less than or equal to
@@ -439,10 +487,16 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are ever less than or equal to
 	 * 	 *             "value", "False" otherwise.
 	 */
-	default boolean ever_less_or_equal(float value){
+	default boolean eLessEqual(float value){
 		return GeneratedFunctions.ever_le_tfloat_float(getNumberInner(),value) > 0;
 	}
 
+
+	/** @deprecated Use {@link #eEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_equal(float value){
+		return eEqual(value);
+	}
 
 	/**
 	 * Returns whether the values of "this" are ever equal to "value".
@@ -455,8 +509,14 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are ever equal to "value", "False"
 	 * 	 *             otherwise.
 	 */
-	default boolean ever_equal(float value){
+	default boolean eEqual(float value){
 		return GeneratedFunctions.ever_eq_tfloat_float(getNumberInner(),value) > 0;
+	}
+
+	/** @deprecated Use {@link #eNotEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_not_equal(float value){
+		return eNotEqual(value);
 	}
 
 	/**
@@ -470,8 +530,14 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are ever not equal to "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean ever_not_equal(float value){
+	default boolean eNotEqual(float value){
 		return (GeneratedFunctions.ever_ne_tfloat_float(getNumberInner(),value)) > 0;
+	}
+
+	/** @deprecated Use {@link #eGreaterEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_greater_or_equal(float value){
+		return eGreaterEqual(value);
 	}
 
 	/**
@@ -487,8 +553,14 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are ever greater than or equal to
 	 * 	 *             "value", "False" otherwise.
 	 */
-	default boolean ever_greater_or_equal(float value){
+	default boolean eGreaterEqual(float value){
 		return (GeneratedFunctions.ever_ge_tfloat_float(getNumberInner(),value)) > 0;
+	}
+
+	/** @deprecated Use {@link #eGreaterThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_greater(float value){
+		return eGreaterThan(value);
 	}
 
 	/**
@@ -502,7 +574,7 @@ public interface TFloat extends TNumber {
 	 * @return "True" if the values of "this" are ever greater than "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean ever_greater(float value){
+	default boolean eGreaterThan(float value){
 		return  (GeneratedFunctions.ever_gt_tfloat_float(getNumberInner(),value)) > 0;
 	}
 
@@ -518,7 +590,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             "False" otherwise.
 	 */
 	default boolean never_equal(float value){
-		return ! (this.ever_equal(value));
+		return ! (this.eEqual(value));
 	}
 
 
@@ -534,7 +606,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             "False" otherwise.
 	 */
 	default boolean never_not_equal(float value){
-		return !(this.ever_not_equal(value));
+		return !(this.eNotEqual(value));
 	}
 
 	/**
@@ -549,7 +621,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             "False" otherwise.
 	 */
 	default boolean never_less(float value){
-		return ! (this.ever_less(value));
+		return ! (this.eLessThan(value));
 	}
 
 
@@ -566,7 +638,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             "value", "False" otherwise.
 	 */
 	default boolean never_less_or_equal(float value){
-		return ! (ever_less_or_equal(value));
+		return ! (eLessEqual(value));
 	}
 
 	/**
@@ -582,7 +654,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             "value", "False" otherwise.
 	 */
 	default boolean never_greater_or_equal(float value){
-		return ! (this.ever_greater_or_equal(value));
+		return ! (this.eGreaterEqual(value));
 	}
 
 	/**
@@ -597,12 +669,18 @@ public interface TFloat extends TNumber {
 	 * 	 *             "False" otherwise.
 	 */
 	default boolean never_greater(float value){
-		return ! (this.ever_greater(value));
+		return ! (this.eGreaterThan(value));
 	}
 
 
     /* ------------------------- Temporal Comparisons -------------------------- */
 
+
+	/** @deprecated Use {@link #tEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_equal(Number other){
+		return tEqual(other);
+	}
 
 	/**
 	 * Returns the temporal equality relation between "this" and "other".
@@ -616,7 +694,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_equal(Number other){
+	default Temporal tEqual(Number other){
 		if ((other instanceof Float) || (other instanceof Integer)){
 			return Factory.create_temporal(GeneratedFunctions.teq_tfloat_float(getNumberInner(),(float) other), getCustomType(),getTemporalType());
 		}
@@ -627,6 +705,12 @@ public interface TFloat extends TNumber {
 
 
 
+
+	/** @deprecated Use {@link #tNotEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_not_equal(Number other){
+		return tNotEqual(other);
+	}
 
 	/**
 	 * Returns the temporal not equal relation between "this" and "other".
@@ -640,7 +724,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_not_equal(Number other){
+	default Temporal tNotEqual(Number other){
 		if ((other instanceof Float) || (other instanceof Integer)){
 			return Factory.create_temporal(GeneratedFunctions.tne_tfloat_float(getNumberInner(),(float) other), getCustomType(),getTemporalType());
 		}
@@ -652,6 +736,12 @@ public interface TFloat extends TNumber {
 
 
 
+
+	/** @deprecated Use {@link #tLessThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_less(Number other){
+		return tLessThan(other);
+	}
 
 	/**
 	 * Returns the temporal less than relation between "this" and "other".
@@ -665,7 +755,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_less(Number other){
+	default Temporal tLessThan(Number other){
 		if ((other instanceof Float) || (other instanceof Integer)){
 			return Factory.create_temporal(GeneratedFunctions.tlt_tfloat_float(getNumberInner(),(float) other), getCustomType(),getTemporalType());
 		}
@@ -677,6 +767,12 @@ public interface TFloat extends TNumber {
 
 
 
+
+	/** @deprecated Use {@link #tLessEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_less_or_equal(Number other){
+		return tLessEqual(other);
+	}
 
 	/**
 	 *  Returns the temporal less or equal relation between "this" and "other".
@@ -690,7 +786,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_less_or_equal(Number other){
+	default Temporal tLessEqual(Number other){
 		if ((other instanceof Float) || (other instanceof Integer)){
 			return Factory.create_temporal(GeneratedFunctions.tle_tfloat_float(getNumberInner(),(float) other), getCustomType(),getTemporalType());
 		}
@@ -701,6 +797,12 @@ public interface TFloat extends TNumber {
 
 
 
+
+	/** @deprecated Use {@link #tGreaterEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_greater_or_equal(Number other){
+		return tGreaterEqual(other);
+	}
 
 	/**
 	 *  Returns the temporal greater or equal relation between "this" and "other".
@@ -714,7 +816,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_greater_or_equal(Number other){
+	default Temporal tGreaterEqual(Number other){
 		if ((other instanceof Float) || (other instanceof Integer)){
 			return Factory.create_temporal(GeneratedFunctions.tge_tfloat_float(getNumberInner(),(float) other), getCustomType(),getTemporalType());
 		}
@@ -724,6 +826,12 @@ public interface TFloat extends TNumber {
 	}
 
 
+
+	/** @deprecated Use {@link #tGreaterThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_greater(Number other){
+		return tGreaterThan(other);
+	}
 
 	/**
 	 *  Returns the temporal greater than relation between "this" and "other".
@@ -737,7 +845,7 @@ public interface TFloat extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_greater(Number other){
+	default Temporal tGreaterThan(Number other){
 		if ((other instanceof Float) || (other instanceof Integer)){
 			return Factory.create_temporal(GeneratedFunctions.tgt_tfloat_float(getNumberInner(),(float) other), getCustomType(),getTemporalType());
 		}

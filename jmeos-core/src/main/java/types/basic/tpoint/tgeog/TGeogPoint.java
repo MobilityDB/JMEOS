@@ -156,6 +156,12 @@ public interface TGeogPoint extends TPoint {
     /* ------------------------- Ever and Always Comparisons ------------------- */
 
 
+	/** @deprecated Use {@link #aEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_equal(Geometry value){
+		return aEqual(value);
+	}
+
 	/**
 	 * Returns whether "this" is always equal to "value".
 	 *
@@ -166,9 +172,15 @@ public interface TGeogPoint extends TPoint {
 	 * @param value The geometry to compare with.
 	 * @return True if "this" is always equal to "value", False otherwise.
 	 */
-	default boolean always_equal(Geometry value){
+	default boolean aEqual(Geometry value){
 		return GeneratedFunctions.always_eq_tgeo_geo(getPointInner(),ConversionUtils.geography_to_gserialized(value)) > 0;
 
+	}
+
+	/** @deprecated Use {@link #aNotEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_not_equal(Geometry value){
+		return aNotEqual(value);
 	}
 
 	/**
@@ -181,10 +193,16 @@ public interface TGeogPoint extends TPoint {
 	 * @param value The geometry to compare with.
 	 * @return True if "this" is always different to "value", False otherwise.
 	 */
-	default boolean always_not_equal(Geometry value){
+	default boolean aNotEqual(Geometry value){
 		return GeneratedFunctions.always_ne_tgeo_geo(getPointInner(),ConversionUtils.geography_to_gserialized(value)) > 0;
 	}
 
+
+	/** @deprecated Use {@link #eEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_equal(Geometry value){
+		return eEqual(value);
+	}
 
 	/**
 	 * Returns whether "this" is ever equal to "value".
@@ -196,10 +214,16 @@ public interface TGeogPoint extends TPoint {
 	 * @param value The geometry to compare with.
 	 * @return True if "this" is ever equal to "value", False otherwise.
 	 */
-	default boolean ever_equal(Geometry value){
+	default boolean eEqual(Geometry value){
 		return  GeneratedFunctions.ever_eq_tgeo_geo(getPointInner(),ConversionUtils.geography_to_gserialized(value)) > 0;
 	}
 
+
+	/** @deprecated Use {@link #eNotEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_not_equal(Geometry value){
+		return eNotEqual(value);
+	}
 
 	/**
 	 * Returns whether "this" is ever different to "value".
@@ -211,7 +235,7 @@ public interface TGeogPoint extends TPoint {
 	 * @param value The geometry to compare with.
 	 * @return True if "this" is ever different to "value", False otherwise.
 	 */
-	default boolean ever_not_equal(Geometry value){
+	default boolean eNotEqual(Geometry value){
 		return GeneratedFunctions.ever_ne_tgeo_geo(getPointInner(),ConversionUtils.geography_to_gserialized(value)) > 0;
 
 	}
@@ -228,7 +252,7 @@ public interface TGeogPoint extends TPoint {
 	 * @return True if "this" is never equal to "value", False otherwise.
 	 */
 	default boolean never_equal(Geometry value){
-		return ! (this.ever_equal(value));
+		return ! (this.eEqual(value));
 	}
 
 
@@ -243,13 +267,19 @@ public interface TGeogPoint extends TPoint {
 	 * @return True if "self" is never different to "value", False otherwise.
 	 */
 	default boolean never_not_equal(Geometry value){
-		return ! (this.ever_not_equal(value));
+		return ! (this.eNotEqual(value));
 	}
 
 
 
     /* ------------------------- Temporal Comparisons -------------------------- */
 
+
+	/** @deprecated Use {@link #tEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default TBool temporal_equal(Point other){
+		return tEqual(other);
+	}
 
 	/**
 	 * Returns the temporal equality relation between "this" and "other".
@@ -262,12 +292,18 @@ public interface TGeogPoint extends TPoint {
 	 * @param other A temporal object to compare to "this".
 	 * @return A {@link TBool} with the result of the temporal equality relation.
 	 */
-	default TBool temporal_equal(Point other){
+	default TBool tEqual(Point other){
 		return (TBool) Factory.create_temporal(GeneratedFunctions.teq_tgeo_geo(getPointInner(), ConversionUtils.geography_to_gserialized(other)),getCustomType(),getTemporalType());
 	}
 
 
 
+
+	/** @deprecated Use {@link #tNotEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default TBool temporal_not_equal(Point other){
+		return tNotEqual(other);
+	}
 
 	/**
 	 * Returns the temporal inequality relation between "this" and "other".
@@ -280,7 +316,7 @@ public interface TGeogPoint extends TPoint {
 	 * @param other A temporal object to compare to "this".
 	 * @return A {@link TBool} with the result of the temporal inequality relation.
 	 */
-	default TBool temporal_not_equal(Point other){
+	default TBool tNotEqual(Point other){
 		return (TBool) Factory.create_temporal(GeneratedFunctions.tne_tgeo_geo(getPointInner(), ConversionUtils.geography_to_gserialized(other)),getCustomType(),getTemporalType());
 	}
 
