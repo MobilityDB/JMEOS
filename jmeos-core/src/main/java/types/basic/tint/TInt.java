@@ -338,6 +338,12 @@ public interface TInt extends TNumber {
     /* ------------------------- Ever and Always Comparisons ------------------- */
 
 
+	/** @deprecated Use {@link #aEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_equal(int value){
+		return aEqual(value);
+	}
+
 	/**
 	 * Returns whether the values of "this" are always equal to "value".
 	 *
@@ -349,8 +355,14 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are always equal to "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean always_equal(int value){
+	default boolean aEqual(int value){
 		return GeneratedFunctions.always_eq_tint_int(getNumberInner(),value) > 0;
+	}
+
+	/** @deprecated Use {@link #aNotEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_not_equal(int value){
+		return aNotEqual(value);
 	}
 
 	/**
@@ -364,10 +376,16 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are always not equal to "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean always_not_equal(int value){
+	default boolean aNotEqual(int value){
 		return (GeneratedFunctions.ever_ne_tint_int(getNumberInner(),value)) > 0;
 	}
 
+
+	/** @deprecated Use {@link #aLessThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_less(int value){
+		return aLessThan(value);
+	}
 
 	/**
 	 * Returns whether the values of "this" are always less than "value".
@@ -380,10 +398,16 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are always less than "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean always_less(int value){
+	default boolean aLessThan(int value){
 		return GeneratedFunctions.always_lt_tint_int(getNumberInner(),value) > 0;
 	}
 
+
+	/** @deprecated Use {@link #aLessEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_less_or_equal(int value){
+		return aLessEqual(value);
+	}
 
 	/**
 	 * Returns whether the values of "this" are always less than or equal to
@@ -397,8 +421,14 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are always less than or equal to
 	 * 	 *             "value", "False" otherwise.
 	 */
-	default boolean always_less_or_equal(int value){
+	default boolean aLessEqual(int value){
 		return GeneratedFunctions.always_le_tint_int(getNumberInner(),value) > 0;
+	}
+
+	/** @deprecated Use {@link #aGreaterEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_greater_or_equal(int value){
+		return aGreaterEqual(value);
 	}
 
 	/**
@@ -413,8 +443,14 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are always greater than or equal to
 	 * 	 *             "value", "False" otherwise.
 	 */
-	default boolean always_greater_or_equal(int value){
+	default boolean aGreaterEqual(int value){
 		return (GeneratedFunctions.ever_lt_tint_int(getNumberInner(),value)) > 0;
+	}
+
+	/** @deprecated Use {@link #aGreaterThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean always_greater(int value){
+		return aGreaterThan(value);
 	}
 
 	/**
@@ -428,8 +464,14 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are always greater than "value",
 	 * 	 *            " `False`" otherwise.
 	 */
-	default boolean always_greater(int value){
+	default boolean aGreaterThan(int value){
 		return (GeneratedFunctions.always_gt_tint_int(getNumberInner(),value)) > 0;
+	}
+
+	/** @deprecated Use {@link #eLessThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_less(int value){
+		return eLessThan(value);
 	}
 
 	/**
@@ -443,10 +485,16 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are ever less than "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean ever_less(int value){
+	default boolean eLessThan(int value){
 		return GeneratedFunctions.ever_lt_tint_int(getNumberInner(),value) > 0;
 	}
 
+
+	/** @deprecated Use {@link #eLessEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_less_or_equal(int value){
+		return eLessEqual(value);
+	}
 
 	/**
 	 * Returns whether the values of "this" are ever less than or equal to
@@ -460,10 +508,16 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are ever less than or equal to
 	 * 	 *             "value", "False" otherwise.
 	 */
-	default boolean ever_less_or_equal(int value){
+	default boolean eLessEqual(int value){
 		return GeneratedFunctions.ever_le_tint_int(getNumberInner(),value) > 0;
 	}
 
+
+	/** @deprecated Use {@link #eEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_equal(int value){
+		return eEqual(value);
+	}
 
 	/**
 	 * Returns whether the values of "this" are ever equal to "value".
@@ -476,8 +530,14 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are ever equal to "value", "False"
 	 * 	 *             otherwise.
 	 */
-	default boolean ever_equal(int value){
+	default boolean eEqual(int value){
 		return GeneratedFunctions.ever_eq_tint_int(getNumberInner(),value) > 0;
+	}
+
+	/** @deprecated Use {@link #eNotEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_not_equal(int value){
+		return eNotEqual(value);
 	}
 
 	/**
@@ -491,8 +551,14 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are ever not equal to "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean ever_not_equal(int value){
+	default boolean eNotEqual(int value){
 		return (GeneratedFunctions.ever_ne_tint_int(getNumberInner(),value)) > 0;
+	}
+
+	/** @deprecated Use {@link #eGreaterEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_greater_or_equal(int value){
+		return eGreaterEqual(value);
 	}
 
 	/**
@@ -508,8 +574,14 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are ever greater than or equal to
 	 * 	 *             "value", "False" otherwise.
 	 */
-	default boolean ever_greater_or_equal(int value){
+	default boolean eGreaterEqual(int value){
 		return (GeneratedFunctions.ever_ge_tint_int(getNumberInner(),value)) > 0;
+	}
+
+	/** @deprecated Use {@link #eGreaterThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default boolean ever_greater(int value){
+		return eGreaterThan(value);
 	}
 
 	/**
@@ -523,7 +595,7 @@ public interface TInt extends TNumber {
 	 * @return "True" if the values of "this" are ever greater than "value",
 	 * 	 *             "False" otherwise.
 	 */
-	default boolean ever_greater(int value){
+	default boolean eGreaterThan(int value){
 		return (GeneratedFunctions.ever_gt_tint_int(getNumberInner(),value)) > 0;
 	}
 
@@ -539,7 +611,7 @@ public interface TInt extends TNumber {
 	 * 	 *             "False" otherwise.
 	 */
 	default boolean never_equal(int value){
-		return ! (this.ever_equal(value));
+		return ! (this.eEqual(value));
 	}
 
 
@@ -555,7 +627,7 @@ public interface TInt extends TNumber {
 	 * 	 *             "False" otherwise.
 	 */
 	default boolean never_not_equal(int value){
-		return ! (this.ever_equal(value));
+		return ! (this.eEqual(value));
 	}
 
 	/**
@@ -570,7 +642,7 @@ public interface TInt extends TNumber {
 	 * 	 *             "False" otherwise.
 	 */
 	default boolean never_less(int value){
-		return ! (this.ever_less(value));
+		return ! (this.eLessThan(value));
 	}
 
 
@@ -587,7 +659,7 @@ public interface TInt extends TNumber {
 	 * 	 *             "value", "False" otherwise.
 	 */
 	default boolean never_less_or_equal(int value){
-		return ! (this.ever_less_or_equal(value));
+		return ! (this.eLessEqual(value));
 	}
 
 	/**
@@ -603,7 +675,7 @@ public interface TInt extends TNumber {
 	 * 	 *             "value", "False" otherwise.
 	 */
 	default boolean never_greater_or_equal(int value){
-		return !(this.ever_greater_or_equal(value));
+		return !(this.eGreaterEqual(value));
 	}
 
 	/**
@@ -618,12 +690,18 @@ public interface TInt extends TNumber {
 	 * 	 *             "False" otherwise.
 	 */
 	default boolean never_greater(int value){
-		return !(this.ever_greater(value));
+		return !(this.eGreaterThan(value));
 	}
 
 
     /* ------------------------- Temporal Comparisons -------------------------- */
 
+
+	/** @deprecated Use {@link #tEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_equal(Object other){
+		return tEqual(other);
+	}
 
 	/**
 	 * Returns the temporal equality relation between "this" and "other".
@@ -637,7 +715,7 @@ public interface TInt extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_equal(Object other){
+	default Temporal tEqual(Object other){
 		if ((other instanceof Integer)){
 			return Factory.create_temporal(GeneratedFunctions.teq_tint_int(getNumberInner(), ((Integer) other)), getCustomType(),getTemporalType());
 		}
@@ -648,6 +726,12 @@ public interface TInt extends TNumber {
 
 
 
+
+	/** @deprecated Use {@link #tNotEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_not_equal(Integer other){
+		return tNotEqual(other);
+	}
 
 	/**
 	 * Returns the temporal not equal relation between "this" and "other".
@@ -661,7 +745,7 @@ public interface TInt extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_not_equal(Integer other){
+	default Temporal tNotEqual(Integer other){
 		if ((other != null)){
 			return Factory.create_temporal(GeneratedFunctions.tne_tint_int(getNumberInner(), other), getCustomType(),getTemporalType());
 		}
@@ -673,6 +757,12 @@ public interface TInt extends TNumber {
 
 
 
+
+	/** @deprecated Use {@link #tLessThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_less(Integer other){
+		return tLessThan(other);
+	}
 
 	/**
 	 * Returns the temporal less than relation between "this" and "other".
@@ -686,7 +776,7 @@ public interface TInt extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_less(Integer other){
+	default Temporal tLessThan(Integer other){
 		if ((other != null)){
 			return Factory.create_temporal(GeneratedFunctions.tlt_tint_int(getNumberInner(), other), getCustomType(),getTemporalType());
 		}
@@ -698,6 +788,12 @@ public interface TInt extends TNumber {
 
 
 
+
+	/** @deprecated Use {@link #tLessEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_less_or_equal(Integer other){
+		return tLessEqual(other);
+	}
 
 	/**
 	 *  Returns the temporal less or equal relation between "this" and "other".
@@ -711,7 +807,7 @@ public interface TInt extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_less_or_equal(Integer other){
+	default Temporal tLessEqual(Integer other){
 		if ((other != null)){
 			return Factory.create_temporal(GeneratedFunctions.tle_tint_int(getNumberInner(), other), getCustomType(),getTemporalType());
 		}
@@ -722,6 +818,12 @@ public interface TInt extends TNumber {
 
 
 
+
+	/** @deprecated Use {@link #tGreaterEqual}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_greater_or_equal(Integer other){
+		return tGreaterEqual(other);
+	}
 
 	/**
 	 *  Returns the temporal greater or equal relation between "this" and "other".
@@ -735,7 +837,7 @@ public interface TInt extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_greater_or_equal(Integer other){
+	default Temporal tGreaterEqual(Integer other){
 		if ((other != null)){
 			return Factory.create_temporal(GeneratedFunctions.tge_tint_int(getNumberInner(), other), getCustomType(),getTemporalType());
 		}
@@ -745,6 +847,12 @@ public interface TInt extends TNumber {
 	}
 
 
+
+	/** @deprecated Use {@link #tGreaterThan}, the name chapter 18 gives it. */
+	@Deprecated
+	default Temporal temporal_greater(Integer other){
+		return tGreaterThan(other);
+	}
 
 	/**
 	 *  Returns the temporal greater than relation between "this" and "other".
@@ -758,7 +866,7 @@ public interface TInt extends TNumber {
 	 * 	 *             compare to `self`.
 	 * @return A {@link Temporal} with the result of the temporal equality relation.
 	 */
-	default Temporal temporal_greater(Integer other){
+	default Temporal tGreaterThan(Integer other){
 		if ((other instanceof Integer)){
 			return Factory.create_temporal(GeneratedFunctions.tgt_tint_int(getNumberInner(), other), getCustomType(),getTemporalType());
 		}

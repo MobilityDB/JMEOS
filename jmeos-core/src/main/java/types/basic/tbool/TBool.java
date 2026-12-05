@@ -310,6 +310,12 @@ default boolean value_at_timestamp(LocalDateTime ts){
 
     /* ------------------------- Temporal Comparisons -------------------------- */
 
+    /** @deprecated Use {@link #tEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default TBool temporal_equal(boolean other){
+    	return tEqual(other);
+    }
+
     /**
      * Returns the temporal equality relation between "this" and "other".
      *
@@ -323,12 +329,18 @@ default boolean value_at_timestamp(LocalDateTime ts){
      * @param other A temporal or boolean object to compare to "this".
      * @return A {@link TBool} with the result of the temporal equality relation.
      */
-    default TBool temporal_equal(boolean other){
+    default TBool tEqual(boolean other){
         return (TBool) Factory.create_temporal(GeneratedFunctions.teq_tbool_bool(getBoolInner(),other), getCustomType(),getTemporalType());
     }
 
 
 
+
+    /** @deprecated Use {@link #tNotEqual}, the name chapter 18 gives it. */
+    @Deprecated
+    default TBool temporal_not_equal(boolean other){
+    	return tNotEqual(other);
+    }
 
     /**
      * Returns the temporal inequality relation between "this" and "other".
@@ -343,7 +355,7 @@ default boolean value_at_timestamp(LocalDateTime ts){
      * @param other A temporal or boolean object to compare to "this".
      * @return A {@link TBool} with the result of the temporal inequality relation.
      */
-    default TBool temporal_not_equal(boolean other){
+    default TBool tNotEqual(boolean other){
         return (TBool) Factory.create_temporal(GeneratedFunctions.tne_tbool_bool(getBoolInner(),other), getCustomType(),getTemporalType());
     }
 

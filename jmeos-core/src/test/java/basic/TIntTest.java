@@ -380,7 +380,7 @@ public class TIntTest {
 
 
 
-    private static Stream<Arguments> always_equal() throws SQLException {
+    private static Stream<Arguments> aEqual() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1, true ),
@@ -394,7 +394,7 @@ public class TIntTest {
 
 
 
-    private static Stream<Arguments> ever_equal() throws SQLException {
+    private static Stream<Arguments> eEqual() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1, true ),
@@ -408,7 +408,7 @@ public class TIntTest {
 
 
 
-    private static Stream<Arguments> ever_greater() throws SQLException {
+    private static Stream<Arguments> eGreaterThan() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1, false ),
@@ -865,36 +865,36 @@ public class TIntTest {
 
 
     @ParameterizedTest(name ="source={0}, type={1}, arg={2}, expected={3}")
-    @MethodSource("always_equal")
+    @MethodSource("aEqual")
     void testAlwaysEqual(Temporal source, String type, int arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         System.out.println(((TInt)source).never_not_equal(arg));
         System.out.println(expected);
-        assertEquals(((TInt)source).always_equal(arg),expected);
+        assertEquals(((TInt)source).aEqual(arg),expected);
 //        assertEquals(((TInt)source).never_not_equal(arg),expected);
-        assertEquals(((TInt)source).ever_not_equal(arg),! expected);
+        assertEquals(((TInt)source).eNotEqual(arg),! expected);
     }
 
 
 
 
     @ParameterizedTest(name ="source={0}, type={1}, arg={2}, expected={3}")
-    @MethodSource("ever_equal")
+    @MethodSource("eEqual")
     void testEverEqual(Temporal source, String type, int arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-//        assertEquals(((TInt)source).ever_equal(arg),expected);
-        assertEquals(((TInt)source).always_not_equal(arg),!expected);
+//        assertEquals(((TInt)source).eEqual(arg),expected);
+        assertEquals(((TInt)source).aNotEqual(arg),!expected);
 //        assertEquals(((TInt)source).never_equal(arg),! expected);
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, arg={2}, expected={3}")
-    @MethodSource("ever_greater")
+    @MethodSource("eGreaterThan")
     void testEverGreater(Temporal source, String type, int arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TInt)source).always_less(arg),expected);
+        assertEquals(((TInt)source).aLessThan(arg),expected);
         assertEquals(((TInt)source).never_greater_or_equal(arg),expected);
-        assertEquals(((TInt)source).ever_greater_or_equal(arg),! expected);
+        assertEquals(((TInt)source).eGreaterEqual(arg),! expected);
     }
 
 
