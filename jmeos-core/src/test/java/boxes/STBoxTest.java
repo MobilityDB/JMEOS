@@ -32,12 +32,16 @@ import org.junit.jupiter.params.provider.*;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.stream.Stream;
-import types.boxes.*;
 import functions.*;
-import types.collections.time.*;
+import types.Geo;
+import types.STBox;
+import types.Span;
+import types.TsTzSet;
+import types.TsTzSpan;
+import types.TsTzSpanSet;
+import utils.ConversionUtils;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.geom.Geometry;
-import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.io.WKTReader;
 import org.locationtech.jts.io.ParseException;
 import utils.TestLogger;
@@ -57,21 +61,21 @@ public class STBoxTest {
 
     public STBoxTest() throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		stbx = new STBox("STBOX X((1, 1),(2, 2))");
-		stbz = new STBox("STBOX Z((1, 1, 1),(2, 2, 2))");
-		stbt = new STBox("STBOX T([2019-09-01,2019-09-02])");
-		stbxt = new STBox("STBOX XT(((1, 1),(2, 2)),[2019-09-01,2019-09-02])");
-		stbzt = new STBox("STBOX ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02])");
+		stbx = STBox.fromText("STBOX X((1, 1),(2, 2))");
+		stbz = STBox.fromText("STBOX Z((1, 1, 1),(2, 2, 2))");
+		stbt = STBox.fromText("STBOX T([2019-09-01,2019-09-02])");
+		stbxt = STBox.fromText("STBOX XT(((1, 1),(2, 2)),[2019-09-01,2019-09-02])");
+		stbzt = STBox.fromText("STBOX ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02])");
     }
 
 	static Stream<Arguments> STBox_sources() throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new STBox("STBOX X((1, 1),(2, 2))"), "STBOX X((1, 1),(2, 2))" ),
-				Arguments.of(new STBox("STBOX Z((1, 1, 1),(2, 2, 2))"), "STBOX Z((1, 1, 1),(2, 2, 2))" ),
-				Arguments.of(new STBox("STBOX T([2019-09-01,2019-09-02])"), "STBOX T([2019-09-01,2019-09-02])" ),
-				Arguments.of(new STBox("STBOX XT(((1, 1),(2, 2)),[2019-09-01,2019-09-02])"), "STBOX XT(((1, 1),(2, 2)),[2019-09-01,2019-09-02])" ),
-				Arguments.of(new STBox("STBOX ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02])"),  "STBOX ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02])")
+				Arguments.of(STBox.fromText("STBOX X((1, 1),(2, 2))"), "STBOX X((1, 1),(2, 2))" ),
+				Arguments.of(STBox.fromText("STBOX Z((1, 1, 1),(2, 2, 2))"), "STBOX Z((1, 1, 1),(2, 2, 2))" ),
+				Arguments.of(STBox.fromText("STBOX T([2019-09-01,2019-09-02])"), "STBOX T([2019-09-01,2019-09-02])" ),
+				Arguments.of(STBox.fromText("STBOX XT(((1, 1),(2, 2)),[2019-09-01,2019-09-02])"), "STBOX XT(((1, 1),(2, 2)),[2019-09-01,2019-09-02])" ),
+				Arguments.of(STBox.fromText("STBOX ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02])"),  "STBOX ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02])")
 		);
 	}
 
@@ -84,8 +88,8 @@ public class STBoxTest {
 	@DisplayName("Test String Constructor")
 	public void testStringConstructor(String source, String type, String expected) throws SQLException {
 		//GeneratedFunctions.meos_initialize("UTC");
-		STBox stb = new STBox(source);
-		assertEquals(stb.toString(15),expected);
+		STBox stb = STBox.fromText(source);
+		assertEquals(stb.out(15),expected);
 		assertEquals(type,stb.getClass().getSimpleName());
 	}
 
@@ -95,12 +99,10 @@ public class STBoxTest {
 			"LineString(1 1, 2 2); 'STBOX X((1,1),(2,2))'"
 	}, delimiter = ';')
 	public void testFromGeometryConstructor(String geometryString, String expected) throws ParseException, SQLException {
-		GeometryFactory geometryFactory = new GeometryFactory();
-		WKTReader wktReader = new WKTReader(geometryFactory);
-		Geometry pointGeom = wktReader.read(geometryString);
-		STBox stb = STBox.from_geometry(pointGeom);
+		Geo pointGeom = Geo.fromText(geometryString, 0);
+		STBox stb = pointGeom.toStbox();
 		assertEquals("STBox", stb.getClass().getSimpleName());
-		assertEquals(expected, stb.toString(15));
+		assertEquals(expected, stb.out(15));
 	}
 
 
@@ -114,17 +116,17 @@ public class STBoxTest {
 	public void testFromTimeConstructor(String type, String source, String expected) throws SQLException {
 		//GeneratedFunctions.meos_initialize("UTC");
 		if (type == "TSet"){
-			STBox stb = STBox.from_time(new tstzspanset(source));
+			STBox stb = TsTzSpanSet.fromText(source).toStbox();
 			assertEquals("STBox", stb.getClass().getSimpleName());
-			assertEquals(stb.toString(15),expected);
+			assertEquals(stb.out(15),expected);
 		} else if (type == "P") {
-			STBox stb = STBox.from_time(new tstzset(source));
+			STBox stb = TsTzSet.fromText(source).toStbox();
 			assertEquals("STBox", stb.getClass().getSimpleName());
-			assertEquals(stb.toString(15),expected);
+			assertEquals(stb.out(15),expected);
 		} else if (type == "PSet") {
-			STBox stb = STBox.from_time(new tstzspan(source));
+			STBox stb = TsTzSpan.fromText(source).toStbox();
 			assertEquals("STBox", stb.getClass().getSimpleName());
-			assertEquals(stb.toString(15),expected);
+			assertEquals(stb.out(15),expected);
 		}
 	}
 
@@ -134,7 +136,7 @@ public class STBoxTest {
 	@MethodSource("STBox_sources")
 	public void testFromAsConstructor(STBox box, String str) throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		STBox stb = new STBox(str);
+		STBox stb = STBox.fromText(str);
 		assertTrue(stb.eq(box));
 	}
 
@@ -145,7 +147,7 @@ public class STBoxTest {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		STBox stb = box.copy();
 		assertTrue(stb.eq(box));
-		assertFalse(stb.get_inner() == box.get_inner());
+		assertFalse(stb.getInner() == box.getInner());
 	}
 
 
@@ -160,7 +162,7 @@ public class STBoxTest {
 	}, delimiter = ';')
 
 	public void testToString(String stbox, String expected) throws SQLException {
-		assertEquals(expected, new STBox(stbox).toString(15));
+		assertEquals(expected, STBox.fromText(stbox).out(15));
 	}
 
 
@@ -171,8 +173,8 @@ public class STBoxTest {
 			"STBox XT(((1, 1),(2, 2)),[2019-09-01,2019-09-02]); Polygon((1 1, 1 2, 2 2, 2 1, 1 1))",
 	}, delimiter = ';')
 	public void testToGeometry(String stbox, String expected) throws SQLException, ParseException {
-		STBox stb = new STBox(stbox);
-		Geometry geom = stb.to_geometry(15);
+		STBox stb = STBox.fromText(stbox);
+		Geometry geom = ConversionUtils.gserialized_to_shapely_geometry(stb.toGeo().getInner(), 15);
 		Polygon poly = (Polygon) geom;
 		WKTReader wktReader = new WKTReader();
 		Geometry geometry = wktReader.read(expected);
@@ -189,10 +191,10 @@ public class STBoxTest {
 	}, delimiter = ';')
 	public void testToPeriod(String stbox, String expected) throws SQLException, ParseException {
 		//GeneratedFunctions.meos_initialize("UTC");
-		STBox stb = new STBox(stbox);
-		System.out.println(stb.to_period());
-		tstzspan p = stb.to_period();
-		assertTrue(p instanceof tstzspan);
+		STBox stb = STBox.fromText(stbox);
+		System.out.println(stb.toTstzspan());
+		Span p = stb.toTstzspan();
+		assertTrue(p instanceof TsTzSpan);
 		assertEquals(expected, p.toString());
 	}
 
@@ -206,8 +208,8 @@ public class STBoxTest {
 			"STBox ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02]); true",
 	}, delimiter = ';')
 	public void testHasXY(String stbox, String expected) throws SQLException {
-		STBox stb = new STBox(stbox);
-		String val = String.valueOf(stb.has_xy());
+		STBox stb = STBox.fromText(stbox);
+		String val = String.valueOf(stb.hasX());
 		assertEquals(expected,val);
 	}
 
@@ -221,8 +223,8 @@ public class STBoxTest {
 			"STBox ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02]); true",
 	}, delimiter = ';')
 	public void testHasZ(String stbox, String expected) throws SQLException {
-		STBox stb = new STBox(stbox);
-		String val = String.valueOf(stb.has_z());
+		STBox stb = STBox.fromText(stbox);
+		String val = String.valueOf(stb.hasZ());
 		assertEquals(expected,val);
 	}
 
@@ -236,8 +238,8 @@ public class STBoxTest {
 			"STBox ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02]); true",
 	}, delimiter = ';')
 	public void testHasT(String stbox, String expected) throws SQLException {
-		STBox stb = new STBox(stbox);
-		String val = String.valueOf(stb.has_t());
+		STBox stb = STBox.fromText(stbox);
+		String val = String.valueOf(stb.hasT());
 		assertEquals(expected,val);
 	}
 
@@ -256,8 +258,8 @@ public class STBoxTest {
 			"GEODSTBOX ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02]); true",
 	}, delimiter = ';')
 	public void testGeodetic(String stbox, String expected) throws SQLException {
-		STBox stb = new STBox(stbox);
-		String val = String.valueOf(stb.geodetic());
+		STBox stb = STBox.fromText(stbox);
+		String val = String.valueOf(stb.isGeodetic());
 		assertEquals(expected,val);
 	}
 
@@ -275,8 +277,8 @@ public class STBoxTest {
 			"GEODSTBOX ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02]); 4326",
 	}, delimiter = ';')
 	public void testSrid(String stbox, String expected) throws SQLException {
-		STBox stb = new STBox(stbox);
-		String val = String.valueOf(stb.srid());
+		STBox stb = STBox.fromText(stbox);
+		String val = String.valueOf(stb.SRID());
 		assertEquals(expected,val);
 	}
 
@@ -289,9 +291,9 @@ public class STBoxTest {
 			"STBox ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02]); 0",
 	}, delimiter = ';')
 	public void testSetSrid(String stbox, String expected) throws SQLException {
-		STBox stb = new STBox(stbox);
-		STBox new_stb = stb.set_srid(5676);
-		assertEquals(5676, new_stb.srid());
+		STBox stb = STBox.fromText(stbox);
+		STBox new_stb = stb.setSRID(5676);
+		assertEquals(5676, new_stb.SRID());
 	}
 
 
@@ -304,10 +306,10 @@ public class STBoxTest {
 			"STBox ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02]); STBox ZT(((0, 0, 0),(3, 3, 3)),[2019-09-01,2019-09-02])",
 	}, delimiter = ';')
 	public void testExpandFloat(String stbox, String expected) throws SQLException {
-		STBox stb = new STBox(stbox);
-		STBox new_stb = stb.expand_numerical(1);
-		STBox res = new STBox(expected);
-		assertEquals(new_stb.toString(15),res.toString(15));
+		STBox stb = STBox.fromText(stbox);
+		STBox new_stb = stb.expandSpace(1);
+		STBox res = STBox.fromText(expected);
+		assertEquals(new_stb.out(15),res.out(15));
 	}
 
 
@@ -320,10 +322,10 @@ public class STBoxTest {
 			"STBox XT(((1, 1),(2, 2)),[2019-09-02,2019-09-03]); STBox XT(((3, 3),(4, 4)),[2019-09-01,2019-09-04]); STBox XT(((1, 1),(4, 4)),[2019-09-01,2019-09-04])",
 	}, delimiter = ';')
 	public void testExpandStbox(String stbox, String other, String expected) throws SQLException {
-		STBox stb = new STBox(stbox);
-		STBox new_stb = stb.expand_stbox(new STBox(other));
-		STBox res = new STBox(expected);
-		assertEquals(new_stb.toString(15),res.toString(15));
+		STBox stb = STBox.fromText(stbox);
+		STBox new_stb = stb.union(STBox.fromText(other), false);
+		STBox res = STBox.fromText(expected);
+		assertEquals(new_stb.out(15),res.out(15));
 	}
 
 
@@ -342,8 +344,8 @@ public class STBoxTest {
 			"STBox ZT(((1, 1, 1),(2, 2, 2)),[2019-09-01,2019-09-02]); STBox ZT(((1, 1, 1),(3, 3, 3)),[2019-09-01,2019-09-03]); false",
 	}, delimiter = ';')
 	public void testAdjacent(String stbox, String stbox2, String expected) throws SQLException {
-		STBox stb = new STBox(stbox);
-		STBox stb2 = new STBox(stbox2);
+		STBox stb = STBox.fromText(stbox);
+		STBox stb2 = STBox.fromText(stbox2);
 		boolean res;
 		if(Objects.equals(expected, "false")){
 			res= false;
@@ -351,12 +353,12 @@ public class STBoxTest {
 		else{
 			res= true;
 		}
-		assertEquals(stb.is_adjacent(stb2),res);
+		assertEquals(stb.adjacent(stb2),res);
 	}
 
 
 	@org.junit.jupiter.api.Test
 	public void testQuadSplitFlat() {
-		assertEquals(4, new STBox("STBOX X((0,0),(4,4))").quad_split_flat().size());
+		assertEquals(4, STBox.fromText("STBOX X((0,0),(4,4))").quadSplit().size());
 	}
 }

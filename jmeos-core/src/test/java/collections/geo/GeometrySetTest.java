@@ -27,8 +27,7 @@ package collections.geo;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import types.collections.geo.GeoSet;
-import types.collections.geo.GeometrySet;
+import types.GeomSet;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,44 +39,44 @@ import static org.junit.jupiter.api.Assertions.*;
 @ExtendWith(TestLogger.class)
 public class GeometrySetTest {
 
-    private final GeometrySet gset = new GeometrySet("SRID=3812;{\"Point(1 1)\", \"Point(2 2)\"}");
+    private final GeomSet gset = GeomSet.fromText("SRID=3812;{\"Point(1 1)\", \"Point(2 2)\"}");
 
     @Test
     public void testAsText() {
-        assertEquals("{\"POINT(1 1)\", \"POINT(2 2)\"}", gset.as_text());
+        assertEquals("{\"POINT(1 1)\", \"POINT(2 2)\"}", gset.asText(15));
     }
 
     @Test
     public void testAsTextDecimals() {
-        GeometrySet s = new GeometrySet("{\"Point(1.123456 2.654321)\"}");
-        assertEquals("{\"POINT(1.12 2.65)\"}", s.as_text(2));
+        GeomSet s = GeomSet.fromText("{\"Point(1.123456 2.654321)\"}");
+        assertEquals("{\"POINT(1.12 2.65)\"}", s.asText(2));
     }
 
     @Test
     public void testAsEWKT() {
-        assertEquals("SRID=3812;{\"POINT(1 1)\", \"POINT(2 2)\"}", gset.as_ewkt());
+        assertEquals("SRID=3812;{\"POINT(1 1)\", \"POINT(2 2)\"}", gset.asEWKT(15));
     }
 
     @Test
     public void testToStringIsAsText() {
-        assertEquals(gset.as_text(), gset.toString());
+        assertEquals(gset.asText(15), gset.toString());
     }
 
     @Test
     public void testSrid() {
-        assertEquals(3812, gset.srid());
+        assertEquals(3812, gset.SRID());
     }
 
     @Test
     public void testFromPointer() {
-        GeometrySet s = new GeometrySet(gset.get_inner());
-        assertEquals("SRID=3812;{\"POINT(1 1)\", \"POINT(2 2)\"}", s.as_ewkt());
+        GeomSet s = new GeomSet(gset.getInner());
+        assertEquals("SRID=3812;{\"POINT(1 1)\", \"POINT(2 2)\"}", s.asEWKT(15));
     }
 
     @Test
     public void testRound() {
-        GeometrySet s = new GeometrySet("{\"Point(1.123456 2.654321)\"}");
-        GeoSet r = s.round(2, s.getType());
-        assertEquals("{\"POINT(1.12 2.65)\"}", r.as_text());
+        GeomSet s = GeomSet.fromText("{\"Point(1.123456 2.654321)\"}");
+        GeomSet r = (GeomSet) s.round(2);
+        assertEquals("{\"POINT(1.12 2.65)\"}", r.asText(15));
     }
 }

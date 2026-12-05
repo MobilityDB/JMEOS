@@ -17,11 +17,11 @@ action, CI's from MobilityDB master. Neither is committed.
 - **The FFI**, `codegen/src/main/java/FunctionsGenerator.java`: `functions.GeneratedFunctions`, a
   JNR binding of every catalog function by its symbol, written into `target/generated-sources/` at
   `generate-sources`.
-- **The object layer**, two generators of the `codegen` module, run by `jmeos-core/pom.xml`:
-  `ObjectLayerGenerator.java` writes the interfaces of `default` methods a class of the hand type layer
-  implements, each method one of the class's `objectModel` methods under its `ooName`;
-  `ObjectClassGenerator.java` writes a class for every class of the object model the hand layer has
-  none for, with the readers and writers of its type and its `toString`.
+- **The object layer**, `codegen/src/main/java/ObjectClassGenerator.java`, run by
+  `jmeos-core/pom.xml`: the package `types`, a class for every class of the object model with the
+  readers and writers of its type, its `toString`, and its `objectModel` methods, operators and
+  aggregates under their `ooName`, and `types.MeosFactory`, which answers a pointer of a temporal
+  value, a set, a span or a span set as the class of the type its header carries.
 - **The surfaces of the JVM engines**, `tools/codegen_jvm.py`, which each engine stages from this
   repository and runs at its own `generate-sources`: the `MeosOps*` facades of MobilityFlink and
   MobilityKafka (`--engine flink`, `--engine kafka`) and the typed SQL surfaces of MobilityFlink and

@@ -29,19 +29,20 @@ import functions.GeneratedFunctions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import types.basic.tint.TInt;
-import types.basic.tint.TIntInst;
-import types.basic.tint.TIntSeq;
-import types.basic.tint.TIntSeqSet;
-import types.basic.tpoint.tgeom.TGeomPoint;
-import types.basic.tpoint.tgeom.TGeomPointSeq;
-import types.boxes.STBox;
-import types.boxes.TBox;
-import types.collections.base.Set;
-import types.collections.number.IntSet;
-import types.collections.number.IntSpan;
-import types.collections.time.tstzspanset;
-import types.temporal.Temporal;
+import types.IntSet;
+import types.IntSpan;
+import types.STBox;
+import types.Span;
+import types.SpanSet;
+import types.TBox;
+import types.TGeomPoint;
+import types.TGeomPointSeq;
+import types.TInt;
+import types.TIntInst;
+import types.TIntSeq;
+import types.TIntSeqSet;
+import types.Temporal;
+import types.TsTzSpanSet;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,73 +61,66 @@ public class StaticReadersTest {
 
     @Test
     void testTemporalFromWkb() {
-        TIntSeq seq = new TIntSeq("[1@2001-01-01, 2@2001-01-02]");
-        Temporal t = Temporal.from_wkb(seq.as_wkb());
+        TInt seq = TInt.fromText("[1@2001-01-01, 2@2001-01-02]");
+        Temporal t = Temporal.fromBinary(seq.asWKB((byte) 0));
         assertInstanceOf(TIntSeq.class, t);
-        assertEquals(seq.to_string(), ((TIntSeq) t).to_string());
+        assertEquals(seq.toString(), t.toString());
     }
 
     @Test
     void testTemporalFromHexwkb() {
-        TIntSeqSet ss = new TIntSeqSet("{[1@2001-01-01], [2@2001-01-03]}");
-        Temporal t = Temporal.from_hexwkb(GeneratedFunctions.temporal_as_hexwkb(ss.getInner(), (byte) 0));
+        TInt ss = TInt.fromText("{[1@2001-01-01], [2@2001-01-03]}");
+        Temporal t = Temporal.fromHexWKB(ss.asHexWKB((byte) 0));
         assertInstanceOf(TIntSeqSet.class, t);
-        assertEquals(ss.to_string(), ((TIntSeqSet) t).to_string());
+        assertEquals(ss.toString(), t.toString());
     }
 
     @Test
     void testTIntFromMfjson() {
-        TIntInst inst = new TIntInst("1@2001-01-01");
-        TInt t = TInt.from_mfjson(inst.as_mfjson());
+        TInt inst = TInt.fromText("1@2001-01-01");
+        TInt t = TInt.fromMFJSON(inst.asMFJSON(1, 3, 6, null));
         assertInstanceOf(TIntInst.class, t);
-        assertEquals(inst.to_string(), t.to_string());
+        assertEquals(inst.toString(), t.toString());
     }
 
     @Test
     void testTGeomPointFromMfjson() {
-        TGeomPointSeq seq = new TGeomPointSeq("[Point(1 1)@2001-01-01, Point(2 2)@2001-01-02]");
-        TGeomPoint t = TGeomPoint.from_mfjson(seq.as_mfjson());
+        TGeomPoint seq = TGeomPoint.fromText("[Point(1 1)@2001-01-01, Point(2 2)@2001-01-02]");
+        TGeomPoint t = TGeomPoint.fromMFJSON(seq.asMFJSON(1, 3, 6, null));
         assertInstanceOf(TGeomPointSeq.class, t);
-        assertEquals(seq.to_string(), t.to_string());
+        assertEquals(seq.toString(), t.toString());
     }
 
     @Test
     void testIntSpanFromWkb() {
-        IntSpan span = new IntSpan("[1, 5)");
-        assertEquals(span.toString(), IntSpan.from_wkb(span.as_wkb()).toString());
-        assertEquals(span.toString(), IntSpan.from_hexwkb(span.as_hexwkb()).toString());
+        IntSpan span = IntSpan.fromText("[1, 5)");
+        assertEquals(span.toString(), IntSpan.fromWKB(span.asWKB((byte) 0)).toString());
+        assertEquals(span.toString(), Span.fromHexWKB(span.asHexWKB((byte) 0)).toString());
     }
 
     @Test
     void testSetFromWkb() throws Exception {
-        IntSet set = new IntSet("{1, 2, 3}");
-        assertEquals(set.toString(), Set.from_wkb(set.as_wkb(), IntSet.class).toString());
+        IntSet set = IntSet.fromText("{1, 2, 3}");
+        assertEquals(set.toString(), IntSet.fromWKB(set.asWKB((byte) 0)).toString());
     }
 
     @Test
     void testTstzspansetFromHexwkb() {
-        tstzspanset ss = new tstzspanset("{[2001-01-01, 2001-01-02], [2001-01-03, 2001-01-04]}");
-        assertEquals(ss.toString(), tstzspanset.from_hexwkb(ss.as_hexwkb()).toString());
+        TsTzSpanSet ss = TsTzSpanSet.fromText("{[2001-01-01, 2001-01-02], [2001-01-03, 2001-01-04]}");
+        assertEquals(ss.toString(), SpanSet.fromHexWKB(ss.asHexWKB((byte) 0)).toString());
     }
 
     @Test
     void testTBoxWkb() {
-        TBox box = new TBox("TBOXFLOAT XT([1.5, 2.5],[2001-01-01, 2001-01-02])");
-        assertEquals(box.toString(), TBox.from_wkb(box.as_wkb()).toString());
-        assertEquals(box.toString(), TBox.from_hexwkb(box.as_hexwkb()).toString());
+        TBox box = TBox.fromText("TBOXFLOAT XT([1.5, 2.5],[2001-01-01, 2001-01-02])");
+        assertEquals(box.toString(), TBox.fromWKB(box.asWKB((byte) 0)).toString());
+        assertEquals(box.toString(), TBox.fromHexWKB(box.asHexWKB((byte) 0)).toString());
     }
 
     @Test
     void testSTBoxWkb() {
-        STBox box = new STBox("STBOX XT(((1, 1),(2, 2)),[2001-01-01, 2001-01-02])");
-        assertEquals(box.toString(15), STBox.from_wkb(box.as_wkb()).toString(15));
-        assertEquals(box.toString(15), STBox.from_hexwkb(box.as_hexwkb()).toString(15));
-    }
-
-    @Test
-    void testFactoryRefusesATypeWithoutClass() {
-        assertThrows(IllegalArgumentException.class,
-            () -> Temporal.from_hexwkb(GeneratedFunctions.temporal_as_hexwkb(
-                GeneratedFunctions.tbigint_in("1@2001-01-01"), (byte) 0)));
+        STBox box = STBox.fromText("STBOX XT(((1, 1),(2, 2)),[2001-01-01, 2001-01-02])");
+        assertEquals(box.out(15), STBox.fromWKB(box.asWKB((byte) 0)).out(15));
+        assertEquals(box.out(15), STBox.fromHexWKB(box.asHexWKB((byte) 0)).out(15));
     }
 }

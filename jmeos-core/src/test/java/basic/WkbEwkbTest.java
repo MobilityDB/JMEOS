@@ -29,17 +29,19 @@ import functions.GeneratedFunctions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import types.basic.tpoint.tgeom.TGeomPointSeq;
-import types.boxes.STBox;
-import types.collections.geo.GeometrySet;
-import types.collections.number.IntSpan;
+import types.GeomSet;
+import types.IntSpan;
+import types.STBox;
+import types.Span;
+import types.TGeomPoint;
+import types.Temporal;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * as_wkb and as_hexwkb write plain WKB, which carries no SRID, as MobilityDB's asBinary and
- * asHexWKB; as_ewkb and as_hexewkb write the SRID, as asEWKB and asHexEWKB.
+ * asWKB and asHexWKB write plain WKB, which carries no SRID, as MobilityDB's asBinary and
+ * asHexWKB; asEWKB and asHexEWKB write the SRID, as asEWKB and asHexEWKB.
  */
 @ExtendWith(TestLogger.class)
 public class WkbEwkbTest {
@@ -49,56 +51,56 @@ public class WkbEwkbTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
     }
 
-    private static final TGeomPointSeq TRIP =
-        new TGeomPointSeq("SRID=4326;[Point(1 1)@2001-01-01, Point(2 2)@2001-01-02]");
+    private static final TGeomPoint TRIP =
+        TGeomPoint.fromText("SRID=4326;[Point(1 1)@2001-01-01, Point(2 2)@2001-01-02]");
 
     @Test
     void testWkbCarriesNoSrid() {
-        TGeomPointSeq read = new TGeomPointSeq(GeneratedFunctions.temporal_from_wkb(TRIP.as_wkb()));
-        assertEquals(0, read.srid());
-        assertEquals(TRIP.to_string(), read.to_string());
+        TGeomPoint read = TGeomPoint.fromWKB(TRIP.asWKB((byte) 0));
+        assertEquals(0, read.SRID());
+        assertEquals(TRIP.toString(), read.toString());
     }
 
     @Test
     void testHexwkbCarriesNoSrid() {
-        TGeomPointSeq read = new TGeomPointSeq(GeneratedFunctions.temporal_from_hexwkb(TRIP.as_hexwkb()));
-        assertEquals(0, read.srid());
-        assertEquals(TRIP.to_string(), read.to_string());
+        TGeomPoint read = (TGeomPoint) Temporal.fromHexWKB(TRIP.asHexWKB((byte) 0));
+        assertEquals(0, read.SRID());
+        assertEquals(TRIP.toString(), read.toString());
     }
 
     @Test
     void testEwkbCarriesTheSrid() {
-        TGeomPointSeq read = new TGeomPointSeq(GeneratedFunctions.temporal_from_wkb(TRIP.as_ewkb()));
-        assertEquals(4326, read.srid());
-        assertEquals(TRIP.as_ewkt(15), read.as_ewkt(15));
+        TGeomPoint read = TGeomPoint.fromEWKB(TRIP.asEWKB((byte) 0));
+        assertEquals(4326, read.SRID());
+        assertEquals(TRIP.asEWKT(15), read.asEWKT(15));
     }
 
     @Test
     void testHexewkbCarriesTheSrid() {
-        TGeomPointSeq read = new TGeomPointSeq(GeneratedFunctions.temporal_from_hexwkb(TRIP.as_hexewkb()));
-        assertEquals(4326, read.srid());
-        assertEquals(TRIP.as_ewkt(15), read.as_ewkt(15));
+        TGeomPoint read = TGeomPoint.fromHexEWKB(TRIP.asHexEWKB((byte) 0));
+        assertEquals(4326, read.SRID());
+        assertEquals(TRIP.asEWKT(15), read.asEWKT(15));
     }
 
     @Test
     void testGeometrySetEwkb() {
-        GeometrySet set = new GeometrySet("SRID=3812;{\"Point(1 1)\", \"Point(2 2)\"}");
-        assertEquals(3812, GeneratedFunctions.spatialset_srid(GeometrySet.from_ewkb(set.as_ewkb()).get_inner()));
-        assertEquals(3812, GeneratedFunctions.spatialset_srid(GeometrySet.from_hexewkb(set.as_hexewkb()).get_inner()));
-        assertEquals(0, GeneratedFunctions.spatialset_srid(GeneratedFunctions.set_from_wkb(set.as_wkb())));
+        GeomSet set = GeomSet.fromText("SRID=3812;{\"Point(1 1)\", \"Point(2 2)\"}");
+        assertEquals(3812, GeomSet.fromEWKB(set.asEWKB((byte) 0)).SRID());
+        assertEquals(3812, GeomSet.fromHexEWKB(set.asHexEWKB((byte) 0)).SRID());
+        assertEquals(0, GeomSet.fromWKB(set.asWKB((byte) 0)).SRID());
     }
 
     @Test
     void testSTBoxEwkb() {
-        STBox box = new STBox("SRID=4326;STBOX X((1, 1),(2, 2))");
-        assertEquals(4326, STBox.from_ewkb(box.as_ewkb()).srid());
-        assertEquals(4326, STBox.from_hexewkb(box.as_hexewkb()).srid());
+        STBox box = STBox.fromText("SRID=4326;STBOX X((1, 1),(2, 2))");
+        assertEquals(4326, STBox.fromEWKB(box.asEWKB((byte) 0)).SRID());
+        assertEquals(4326, STBox.fromHexEWKB(box.asHexEWKB((byte) 0)).SRID());
     }
 
     @Test
     void testSpanHexwkb() {
-        IntSpan span = new IntSpan("[1, 5)");
-        assertEquals(span.toString(), new IntSpan(GeneratedFunctions.span_from_hexwkb(span.as_hexwkb())).toString());
-        assertEquals(span.toString(), new IntSpan(GeneratedFunctions.span_from_wkb(span.as_wkb())).toString());
+        IntSpan span = IntSpan.fromText("[1, 5)");
+        assertEquals(span.toString(), Span.fromHexWKB(span.asHexWKB((byte) 0)).toString());
+        assertEquals(span.toString(), Span.fromBinary(span.asWKB((byte) 0)).toString());
     }
 }

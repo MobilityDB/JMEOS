@@ -32,10 +32,11 @@ import functions.error_handler_fn;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import types.basic.tint.TIntSeq;
-import types.temporal.Temporal;
+import types.TInt;
+import types.Temporal;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,14 +51,14 @@ class InstantsAccessorTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
     }
 
-    private static LocalDateTime day(int d) {
-        return LocalDateTime.of(2019, 9, d, 0, 0, 0);
+    private static OffsetDateTime day(int d) {
+        return OffsetDateTime.of(2019, 9, d, 0, 0, 0, 0, ZoneOffset.UTC);
     }
 
     @Test
     @DisplayName("instants returns every instant in order, one pointer per element")
     void instants() throws Exception {
-        TIntSeq seq = new TIntSeq("[1@2019-09-01, 2@2019-09-02, 3@2019-09-03]");
+        TInt seq = TInt.fromText("[1@2019-09-01, 2@2019-09-02, 3@2019-09-03]");
         List<Temporal> instants = seq.instants();
         assertEquals(3, instants.size());
         assertEquals(List.of(day(1)), instants.get(0).timestamps());

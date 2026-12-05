@@ -28,14 +28,14 @@ package collections.number;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.provider.Arguments;
-import types.collections.number.FloatSpan;
-import types.collections.number.FloatSpanSet;
-import types.collections.number.IntSpanSet;
+import types.FloatSpan;
+import types.FloatSpanSet;
+import types.IntSpan;
+import types.IntSpanSet;
 import functions.*;
 import utils.TestLogger;
 
 import java.sql.SQLException;
-import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(TestLogger.class)
 public class FloatSpanSetTest {
-    public FloatSpanSet floatSpanSet = new FloatSpanSet("{[8, 9], [11, 12]}");
+    public FloatSpanSet floatSpanSet = FloatSpanSet.fromText("{[8, 9], [11, 12]}");
 
     static Stream<Arguments> IntSpan_sources() throws SQLException {
         error_handler_fn errorHandler = new error_handler();
@@ -85,163 +85,145 @@ public class FloatSpanSetTest {
             assertEquals(floatsp.upper(), upper.intValue());
         }
         if (lower_inc != null) {
-            assertEquals(floatsp.lower_inc(), lower_inc.booleanValue());
+            assertEquals(floatsp.lowerInc(), lower_inc.booleanValue());
         }
         if (upper_inc != null) {
-            assertEquals(floatsp.upper_inc(), upper_inc.booleanValue());
+            assertEquals(floatsp.upperInc(), upper_inc.booleanValue());
         }
     }
 
     public void assert_floatspanset_equality(FloatSpanSet fss, Float start_lower, Float start_upper, Float end_lower, Float end_upper, Boolean start_lower_inc, Boolean start_upper_inc, Boolean end_lower_inc, Boolean end_upper_inc){
+        FloatSpan start = (FloatSpan) fss.startSpan();
+        FloatSpan end = (FloatSpan) fss.endSpan();
         if (start_lower != null) {
-            assertEquals(fss.start_span().lower(), start_lower.floatValue());
+            assertEquals(start.lower(), start_lower.floatValue());
         }
         if (start_upper != null) {
-            assertEquals(fss.start_span().upper(), start_upper.floatValue());
+            assertEquals(start.upper(), start_upper.floatValue());
         }
         if (end_lower != null) {
-            assertEquals(fss.end_span().lower(), end_lower.floatValue());
+            assertEquals(end.lower(), end_lower.floatValue());
         }
         if (end_upper != null) {
-            assertEquals(fss.end_span().upper(), end_upper.floatValue());
+            assertEquals(end.upper(), end_upper.floatValue());
         }
         if (start_lower_inc != null) {
-            assertEquals(fss.start_span().lower_inc(), start_lower_inc.booleanValue());
+            assertEquals(start.lowerInc(), start_lower_inc.booleanValue());
         }
         if (start_upper_inc != null) {
-            assertEquals(fss.start_span().upper_inc(), start_upper_inc.booleanValue());
+            assertEquals(start.upperInc(), start_upper_inc.booleanValue());
         }
         if (end_lower_inc != null) {
-            assertEquals(fss.end_span().lower_inc(), end_lower_inc.booleanValue());
+            assertEquals(end.lowerInc(), end_lower_inc.booleanValue());
         }
         if (end_upper_inc != null) {
-            assertEquals(fss.end_span().upper_inc(), end_upper_inc.booleanValue());
+            assertEquals(end.upperInc(), end_upper_inc.booleanValue());
         }
     }
 
     public void assert_intspanset_equality(IntSpanSet fss, Integer start_lower, Integer start_upper, Integer end_lower, Integer end_upper, Boolean start_lower_inc, Boolean start_upper_inc, Boolean end_lower_inc, Boolean end_upper_inc){
+        IntSpan start = (IntSpan) fss.startSpan();
+        IntSpan end = (IntSpan) fss.endSpan();
         if (start_lower != null) {
-            assertEquals(fss.start_span().lower(), start_lower.intValue());
+            assertEquals(start.lower(), start_lower.intValue());
         }
         if (start_upper != null) {
-            assertEquals(fss.start_span().upper(), start_upper.intValue());
+            assertEquals(start.upper(), start_upper.intValue());
         }
         if (end_lower != null) {
-            assertEquals(fss.end_span().lower(), end_lower.intValue());
+            assertEquals(end.lower(), end_lower.intValue());
         }
         if (end_upper != null) {
-            assertEquals(fss.end_span().upper(), end_upper.intValue());
+            assertEquals(end.upper(), end_upper.intValue());
         }
         if (start_lower_inc != null) {
-            assertEquals(fss.start_span().lower_inc(), start_lower_inc.booleanValue());
+            assertEquals(start.lowerInc(), start_lower_inc.booleanValue());
         }
         if (start_upper_inc != null) {
-            assertEquals(fss.start_span().upper_inc(), start_upper_inc.booleanValue());
+            assertEquals(start.upperInc(), start_upper_inc.booleanValue());
         }
         if (end_lower_inc != null) {
-            assertEquals(fss.end_span().lower_inc(), end_lower_inc.booleanValue());
+            assertEquals(end.lowerInc(), end_lower_inc.booleanValue());
         }
         if (end_upper_inc != null) {
-            assertEquals(fss.end_span().upper_inc(), end_upper_inc.booleanValue());
+            assertEquals(end.upperInc(), end_upper_inc.booleanValue());
         }
     }
 
-//    @ParameterizedTest(name = "Test Constructor method")
-//    @MethodSource("IntSpan_sources")
-//    public void testStringConstructor(String source, float lower, float upper, boolean lower_inc, boolean upper_inc){
-//        FloatSpan floatsp = new FloatSpan(source);
-//        assert_floatspan_equality(floatsp,lower,upper,lower_inc,upper_inc);
-//    }
-
     @Test
     public void testToSpan(){
-        FloatSpan floatSpan= floatSpanSet.to_span();
-        System.out.println(floatSpan.toString(15));
+        FloatSpan floatSpan= (FloatSpan) floatSpanSet.span();
+        System.out.println(floatSpan.asText(15));
         assert_floatspan_equality(floatSpan, 8.0f, 12.0f, true, true);
     }
 
     @Test
     public void testToIntSpanSet(){
-        IntSpanSet intSpanSet= floatSpanSet.to_intspanset();
+        IntSpanSet intSpanSet= (IntSpanSet) floatSpanSet.toIntspanset();
         System.out.println(intSpanSet.toString());
-        System.out.println(intSpanSet.start_span().upper()==10);
+        System.out.println(((IntSpan) intSpanSet.startSpan()).upper()==10);
         assert_intspanset_equality(intSpanSet, 8, 10, 11, 13, true, false, true, false);
     }
 
     @Test
     public void testWidthFloatSpanSet(){
-        assertEquals(4.0f, floatSpanSet.width(true));
-        assertEquals(2.0f, floatSpanSet.width(false));
+        assertEquals(4.0, floatSpanSet.width(true));
+        assertEquals(2.0, floatSpanSet.width(false));
     }
 
     @Test
     public void testStartSpan(){
-        assertEquals("[8, 9]", floatSpanSet.start_span().toString(15));
+        assertEquals("[8, 9]", floatSpanSet.startSpan().out(15));
     }
 
     @Test
     public void testEndSpan(){
-        assertEquals("[11, 12]", floatSpanSet.end_span().toString(15));
+        assertEquals("[11, 12]", floatSpanSet.endSpan().out(15));
     }
 
     @Test
     public void testSpanN(){
-        assertEquals(floatSpanSet.start_span().toString(15), floatSpanSet.span_n(1).toString(15));
+        assertEquals(floatSpanSet.startSpan().out(15), floatSpanSet.spanN(1).out(15));
     }
-
-    /*@Test
-    public void testSpans(){
-//        System.out.println(floatSpanSet.spans());
-        List<FloatSpan> spanList= floatSpanSet.spans();
-        String s= "{";
-        for (FloatSpan i : spanList) {
-//            System.out.println(i.toString(15));
-            s= s + i.toString(15) + ", ";
-        }
-        s= s.substring(0, s.length()-2) + "}";
-        FloatSpanSet floatSpanSet1= new FloatSpanSet(s);
-        System.out.println(s);
-        assert_floatspanset_equality(floatSpanSet1, 8.0f, 9.0f, 11.0f, 12.0f, true, true, true, true);
-    }*/
 
     @Test
     public void testShift(){
-        FloatSpanSet floatSpanSet1= floatSpanSet.shift(2);
-        System.out.println(floatSpanSet1.toString(15));
+        FloatSpanSet floatSpanSet1= (FloatSpanSet) floatSpanSet.shift(2);
+        System.out.println(floatSpanSet1.asText(15));
         assert_floatspanset_equality(floatSpanSet1, 10.0f, 11.0f, 13.0f, 14.0f, true, true, true, true);
     }
 
     @Test
     public void testScale(){
-        FloatSpanSet floatSpanSet1= floatSpanSet.scale(2);
-        System.out.println(floatSpanSet1.toString(15));
+        FloatSpanSet floatSpanSet1= (FloatSpanSet) floatSpanSet.scale(2);
+        System.out.println(floatSpanSet1.asText(15));
         assert_floatspanset_equality(floatSpanSet1, 8.0f, 8.5f, 9.5f, 10.0f, true, true, true, true);
     }
 
     @Test
     public void testShiftScale(){
-        FloatSpanSet floatSpanSet1= floatSpanSet.shift_scale(2, 2);
-        System.out.println(floatSpanSet1.toString(15));
+        FloatSpanSet floatSpanSet1= (FloatSpanSet) floatSpanSet.shiftScale(2, 2);
+        System.out.println(floatSpanSet1.asText(15));
         assert_floatspanset_equality(floatSpanSet1, 10.0f, 10.5f, 11.5f, 12.0f, true, true, true, true);
     }
 
     @Test
     public void testIntSpanSetOutput(){
-        assertEquals("{[8, 9], [11, 12]}",floatSpanSet.toString(15));
+        assertEquals("{[8, 9], [11, 12]}",floatSpanSet.asText(15));
     }
 
     @Test
     public void IntSpanTopologicalPositionFunctions() throws Exception {
-        float value = 10.0f;
-        FloatSpan floatSpan1 = new FloatSpan("(12.0, 15.32]");
-        FloatSpanSet floatSpanSet1 = new FloatSpanSet("{(1, 20), (31, 41)}");
+        double value = 10.0;
+        FloatSpan floatSpan1 = FloatSpan.fromText("(12.0, 15.32]");
+        FloatSpanSet floatSpanSet1 = FloatSpanSet.fromText("{(1, 20), (31, 41)}");
 
-        assertFalse(floatSpanSet.is_adjacent(value));
-        assertTrue(floatSpanSet.is_adjacent(floatSpan1));
-        assertFalse(floatSpanSet.is_adjacent(floatSpanSet1));
+        assertFalse(floatSpanSet.adjacent(value));
+        assertTrue(floatSpanSet.adjacent(floatSpan1));
+        assertFalse(floatSpanSet.adjacent(floatSpanSet1));
 
-        assertFalse(floatSpanSet.is_contained_in(floatSpan1));
-        assertTrue(floatSpanSet.is_contained_in(floatSpanSet1));
+        assertFalse(floatSpanSet.contained(floatSpan1));
+        assertTrue(floatSpanSet.contained(floatSpanSet1));
 
         assertFalse(floatSpanSet.contains(value));
         assertFalse(floatSpanSet.contains(floatSpan1));
@@ -250,32 +232,32 @@ public class FloatSpanSetTest {
         assertFalse(floatSpanSet.overlaps(floatSpan1));
         assertTrue(floatSpanSet.overlaps(floatSpanSet1));
 
-        assertFalse(floatSpanSet.is_same(value));
-        assertFalse(floatSpanSet.is_same(floatSpan1));
-        assertFalse(floatSpanSet.is_same(floatSpanSet1));
+        assertFalse(floatSpanSet.eq(FloatSpanSet.fromFloat(value)));
+        assertFalse(floatSpanSet.eq(floatSpan1.toSpanset()));
+        assertFalse(floatSpanSet.eq(floatSpanSet1));
 
-        assertFalse(floatSpanSet.is_left(value));
-        assertTrue(floatSpanSet.is_left(floatSpan1));
-        assertFalse(floatSpanSet.is_left(floatSpanSet1));
+        assertFalse(floatSpanSet.left(value));
+        assertTrue(floatSpanSet.left(floatSpan1));
+        assertFalse(floatSpanSet.left(floatSpanSet1));
 
-        assertFalse(floatSpanSet.is_over_or_left(value));
-        assertTrue(floatSpanSet.is_over_or_left(floatSpan1));
-        assertTrue(floatSpanSet.is_over_or_left(floatSpanSet1));
+        assertFalse(floatSpanSet.overleft(value));
+        assertTrue(floatSpanSet.overleft(floatSpan1));
+        assertTrue(floatSpanSet.overleft(floatSpanSet1));
 
-        assertFalse(floatSpanSet.is_right(value));
-        assertFalse(floatSpanSet.is_right(floatSpan1));
-        assertFalse(floatSpanSet.is_right(floatSpanSet1));
+        assertFalse(floatSpanSet.right(value));
+        assertFalse(floatSpanSet.right(floatSpan1));
+        assertFalse(floatSpanSet.right(floatSpanSet1));
 
-        assertFalse(floatSpanSet.is_over_or_right(value));
-        assertFalse(floatSpanSet.is_over_or_right(floatSpan1));
-        assertTrue(floatSpanSet.is_over_or_right(floatSpanSet1));
+        assertFalse(floatSpanSet.overright(value));
+        assertFalse(floatSpanSet.overright(floatSpan1));
+        assertTrue(floatSpanSet.overright(floatSpanSet1));
     }
 
     @Test
     public void testIntSpanSetFunctions() throws Exception {
-        Float value = 1.0f;
-        FloatSpan floatSpan2 = new FloatSpan("(1.2, 20.2)");
-        FloatSpanSet floatSpanSet2 = new FloatSpanSet("{(1.2, 20.2), (31.3, 41.32)}");
+        Double value = 1.0;
+        FloatSpan floatSpan2 = FloatSpan.fromText("(1.2, 20.2)");
+        FloatSpanSet floatSpanSet2 = FloatSpanSet.fromText("{(1.2, 20.2), (31.3, 41.32)}");
 
         floatSpanSet.union(value);
         floatSpanSet.union(floatSpan2);

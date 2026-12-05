@@ -35,8 +35,9 @@ import java.util.*;
 import java.util.stream.Stream;
 
 /**
- * Generates a class of the JMEOS type layer for every class of the MEOS object model the hand layer
- * has none for, carrying the readers and writers of its type and its {@code toString}.
+ * Generates the JMEOS type layer: a class for every class of the MEOS object model, carrying the
+ * readers and writers of its type, its {@code toString}, and the methods, operators and aggregates the
+ * object model gives it.
  *
  * <p>The projection is MEOS.NET's {@code tools/objectgen.py}: its {@code Model._build} gives each
  * class its parent (the {@code lattice}, the template subtypes, the {@code companions}), its C type
@@ -47,23 +48,26 @@ import java.util.stream.Stream;
  * {@code to_string} makes {@code toString} the text writer the catalog names, with the decimal
  * digits the catalog records (rules 1 and 2 of the bindings in the input and output notes of
  * MobilityDB, doc/contributing/io/00-INDEX.md). The arguments and returns are marshalled by the
- * helpers of the generator beside it, #ObjectLayerGenerator (#marshalArg, #isByteInput,
- * #isSizeOut, #scalarReturn), so the two layers cannot marshal one function two ways. A class whose
- * parent has a hand class, or none, extends the generated {@code MeosObject}, which holds the
- * pointer, as MEOS.NET's classes extend its {@code MEOSObject}. A class the catalog marks
+ * helpers of the generator beside it, #ObjectClassGenerator (#marshalArg, #isByteInput,
+ * #isSizeOut, #scalarReturn), so the two layers cannot marshal one function two ways. A class with no
+ * parent extends the generated {@code MeosObject}, which holds the pointer, as MEOS.NET's classes
+ * extend its {@code MEOSObject}; a pointer of a temporal value, a set, a span or a span set is
+ * answered through the generated {@code MeosFactory} as the class of the type its header carries,
+ * as MEOS.NET's {@code MEOSFactory} answers it. A class the catalog marks
  * {@code byValue} (a grid cell) is a record holding the value MEOS passes, its methods handing the
  * value over at each call; a parameter or result of its C type elsewhere is that record.
  *
- * <p>The classes of the families named as the fourth argument also carry the methods and operators
- * the object model gives them ({@code classes.<Class>.methods}/{@code operators}) and the aggregates
- * of the catalog over their values ({@code aggregates}), as PyMEOS's
- * {@code tools/oo_codegen/classgen.py} writes the classes of a family: #member, #aggregates.
+ * <p>Every class carries the methods and operators the object model gives it
+ * ({@code classes.<Class>.methods}/{@code operators}) and the aggregates of the catalog over its values
+ * ({@code aggregates}), as PyMEOS's {@code tools/oo_codegen/classgen.py} writes the classes of a
+ * family: #member, #aggregates. An array the catalog states a function answers
+ * ({@code shape.arrayReturn}) is a {@code java.util.List} of its elements.
  *
- * <p>Usage: {@code ObjectClassGenerator <meos-idl.json> <output dir> <hand types dir> [<family>,...]}
+ * <p>Usage: {@code ObjectClassGenerator <meos-idl.json> <output dir>}
  */
 public class ObjectClassGenerator {
 
-    private static final String PACKAGE = "types.generated";
+    private static final String PACKAGE = "types";
 
     /** The portable spelling of each encoding, as MEOS.NET's {@code FORMAT_SPELLING}. */
     static final Map<String, String> FORMAT_SPELLING = new LinkedHashMap<>();
@@ -83,9 +87,9 @@ public class ObjectClassGenerator {
 
     /** One method of a generated class. */
     private record Method(String name, String fn, String javaReturn, boolean isStatic,
-                          List<ObjectLayerGenerator.Arg> args, String body) {
+                          List<Arg> args, String body) {
         Method(String name, String fn, String javaReturn, boolean isStatic,
-               List<ObjectLayerGenerator.Arg> args) {
+               List<Arg> args) {
             this(name, fn, javaReturn, isStatic, args, null);
         }
     }
@@ -210,8 +214,8 @@ public class ObjectClassGenerator {
                 if (cls == null) {
                     continue;
                 }
-                String java = ObjectLayerGenerator.scalarReturn(
-                        ObjectLayerGenerator.cleanType(FunctionsGenerator.slotType(s)));
+                String java = scalarReturn(
+                        cleanType(FunctionsGenerator.slotType(s)));
                 String known = valueJava.putIfAbsent(cls, java);
                 if (java == null || (known != null && !known.equals(java))) {
                     throw new IllegalStateException("the by-value class " + cls + " has no single width: "
@@ -291,13 +295,13 @@ public class ObjectClassGenerator {
             deferred.add(cls + "." + name + " — " + fn + " is no public function");
             return null;
         }
-        String retC = ObjectLayerGenerator.cleanType(FunctionsGenerator.slotType(f.path("returnType")));
+        String retC = cleanType(FunctionsGenerator.slotType(f.path("returnType")));
         if (isByValue(cls) ? !cls.equals(valueClassOf(f.path("returnType"))) : !retC.endsWith("*")) {
             deferred.add(cls + "." + name + " — " + fn + " returns " + retC + ", no "
                     + (isByValue(cls) ? ctype.get(cls) : "pointer"));
             return null;
         }
-        List<ObjectLayerGenerator.Arg> args = marshal(f, 0, cls + "." + name);
+        List<Arg> args = marshal(f, 0, cls + "." + name);
         return args == null ? null : new Method(name, fn, cls, true, args);
     }
 
@@ -308,9 +312,9 @@ public class ObjectClassGenerator {
             deferred.add(cls + "." + name + " — " + fn + " is no public function");
             return null;
         }
-        String retC = ObjectLayerGenerator.cleanType(FunctionsGenerator.slotType(f.path("returnType")));
+        String retC = cleanType(FunctionsGenerator.slotType(f.path("returnType")));
         String ret = valueClassOf(f.path("returnType")) != null ? valueClassOf(f.path("returnType"))
-                : retC.equals("uint8_t *") ? "byte[]" : ObjectLayerGenerator.scalarReturn(retC);
+                : retC.equals("uint8_t *") ? "byte[]" : scalarReturn(retC);
         if (ret == null) {
             deferred.add(cls + "." + name + " — " + fn + " returns " + retC);
             return null;
@@ -321,39 +325,39 @@ public class ObjectClassGenerator {
             deferred.add(cls + "." + name + " — " + fn + " takes no " + ctype.get(cls) + " first");
             return null;
         }
-        List<ObjectLayerGenerator.Arg> args = marshal(f, 1, cls + "." + name);
+        List<Arg> args = marshal(f, 1, cls + "." + name);
         return args == null ? null : new Method(name, fn, ret, false, args);
     }
 
-    /** The marshalled parameters of f from index {@code from}, as #ObjectLayerGenerator marshals them. */
-    private List<ObjectLayerGenerator.Arg> marshal(JsonNode f, int from, String where) {
+    /** The marshalled parameters of f from index {@code from}, as #ObjectClassGenerator marshals them. */
+    private List<Arg> marshal(JsonNode f, int from, String where) {
         JsonNode params = f.path("params");
         Set<String> outs = new HashSet<>();
         for (JsonNode o : f.path("shape").path("outParams")) {
             outs.add(o.asText());
         }
-        List<ObjectLayerGenerator.Arg> args = new ArrayList<>();
+        List<Arg> args = new ArrayList<>();
         for (int i = from; i < params.size(); i++) {
             JsonNode p = params.get(i);
             String pname = p.path("name").asText();
-            if (outs.contains(pname) && ObjectLayerGenerator.isSizeOut(params, pname)) {
+            if (outs.contains(pname) && isSizeOut(params, pname)) {
                 continue;
             }
-            String name = ObjectLayerGenerator.sanitize(pname);
-            if (ObjectLayerGenerator.isByteInput(params, i)) {
-                args.add(new ObjectLayerGenerator.Arg("byte[]", name, name));
+            String name = sanitize(pname);
+            if (isByteInput(params, i)) {
+                args.add(new Arg("byte[]", name, name));
                 i++;
                 continue;
             }
-            String pC = ObjectLayerGenerator.cleanType(FunctionsGenerator.slotType(p));
+            String pC = cleanType(FunctionsGenerator.slotType(p));
             String vc = valueClassOf(p);
             if (vc != null && !outs.contains(pname)) {
                 // A value of a by-value class crosses as the value it holds.
-                args.add(new ObjectLayerGenerator.Arg(vc, name, name + ".value()"));
+                args.add(new Arg(vc, name, name + ".value()"));
                 continue;
             }
-            ObjectLayerGenerator.Arg a = outs.contains(pname) ? null
-                    : ObjectLayerGenerator.marshalArg(pC, name, f.path("name").asText());
+            Arg a = outs.contains(pname) ? null
+                    : marshalArg(pC, name, f.path("name").asText());
             if (a == null || a.javaType().equals("Temporal") || a.javaType().startsWith("types.")) {
                 deferred.add(where + " — argument " + name + " of type " + pC);
                 return null;
@@ -400,34 +404,32 @@ public class ObjectClassGenerator {
         return null;
     }
 
-    /**
-     * The families whose classes carry the members of the object model, as PyMEOS's
-     * {@code tools/oo_codegen/classgen.py} takes the family it writes.
-     */
-    final Set<String> memberFamilies = new HashSet<>();
-
     /** The enums of the catalog, which the wrappers take and answer as an {@code int}. */
     private final Set<String> enumNames = new HashSet<>();
 
-    /** The C types of the temporal values the hand {@code types.temporal.Temporal} holds. */
-    private static final Set<String> TEMPORAL_C = Set.of("Temporal", "TInstant", "TSequence", "TSequenceSet");
-
     /** The parameters, the call and the statements before it of one member, as #member builds them. */
-    private record Call(List<ObjectLayerGenerator.Arg> args, List<String> call, String prelude, List<String> kept) {
+    private record Call(List<Arg> args, List<String> call, String prelude, List<String> kept,
+                        List<String> released) {
 
         /**
          * The body that runs {@code stmts} after the prelude, the values the call reads through a
          * C array of pointers ({@code kept}) reachable until it returns: a C array holds their
          * addresses only, and the cleaner of a value collected before the call releases what MEOS
-         * then reads.
+         * then reads. The array MEOS writes into each slot of {@code released}, an output array the
+         * member does not answer, is freed once the call returns.
          */
         String body(String stmts) {
-            if (kept.isEmpty()) {
+            if (kept.isEmpty() && released.isEmpty()) {
                 return prelude + stmts;
             }
             StringBuilder fence = new StringBuilder();
             for (String k : kept) {
                 fence.append("            java.lang.ref.Reference.reachabilityFence(").append(k).append(");\n");
+            }
+            for (String r : released) {
+                fence.append("            if (").append(r).append(".getLong(0) != 0) {\n")
+                     .append("                com.kenai.jffi.MemoryIO.getInstance().freeMemory(")
+                     .append(r).append(".getLong(0));\n            }\n");
             }
             return prelude + "        try {\n" + stmts.replaceAll("(?m)^", "    ")
                     + "        } finally {\n" + fence + "        }\n";
@@ -435,56 +437,84 @@ public class ObjectClassGenerator {
     }
 
     /**
-     * The classes of the member families, read off the catalog as {@code classgen.py}'s
-     * {@code family_classes} reads them: the {@code Value} companion nodes the family conditions.
+     * The classes carrying the methods, operators and aggregates of the object model: every class it
+     * states, as MEOS.NET's {@code tools/objectgen.py} gives each class its members.
      */
     private Set<String> memberClasses() {
         Set<String> out = new TreeSet<>();
-        root.path("objectModel").path("companions").path("Value").path("nodes").fields().forEachRemaining(e -> {
-            if (memberFamilies.contains(e.getValue().path("conditional").asText(""))) {
-                out.add(e.getKey());
-            }
-        });
+        root.path("objectModel").path("classes").fieldNames().forEachRemaining(out::add);
         return out;
     }
 
     /** The C type a single pointer points at ({@code struct Raster *} gives {@code Raster}), or {@code null}. */
     private static String pointee(String c) {
-        String t = ObjectLayerGenerator.cleanType(c);
+        String t = cleanType(c);
         if (!t.endsWith("*") || t.endsWith("**")) {
             return null;
         }
         return t.substring(0, t.length() - 1).replace("struct ", "").trim();
     }
 
+    /** Whether {@code anc} is the class or one of its ancestors. */
+    private boolean isSelfOrAncestor(String anc, String cls) {
+        for (String c = cls; c != null; c = parent.get(c)) {
+            if (c.equals(anc)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The number of ancestors of the class. */
+    private int depth(String cls) {
+        int d = 0;
+        for (String p = parent.get(cls); p != null && d < 64; p = parent.get(p)) {
+            d++;
+        }
+        return d;
+    }
+
     /**
-     * The generated class holding a pointer of the C type, as {@code classgen.py}'s {@code held}: the
-     * class named as the C type, else the one class of that C type.
+     * The generated class holding a pointer of the C type, as MEOS.NET's {@code wrap_root}: the class
+     * named as the C type, else the shallowest class of that C type, so a {@code GSERIALIZED *} is a
+     * {@code Geo} with its {@code Geometry} and {@code Geography} below it, as a {@code Set *} is a
+     * {@code Set}; {@code null} when two classes of the C type are equally shallow.
      */
     private String heldClass(String c, Set<String> generated) {
         String t = pointee(c);
         if (t == null) {
             return null;
         }
-        // Over every class of the C type, hand or generated: a C type several classes share (a Span)
-        // is held by the class of its own name only.
+        if (TEMPORAL_STRUCTS.contains(t)) {
+            return generated.contains("Temporal") ? "Temporal" : null;
+        }
+        // Over every class of the C type: a C type several classes share (a Span) is held by the
+        // class of its own name, else by the shallowest.
         List<String> of = new ArrayList<>();
         for (Map.Entry<String, String> e : ctype.entrySet()) {
             if (e.getValue().equals(t)) {
                 of.add(e.getKey());
             }
         }
-        String cls = of.contains(t) ? t : of.size() == 1 ? of.get(0) : null;
+        String cls = null;
+        if (of.contains(t)) {
+            cls = t;
+        } else if (!of.isEmpty()) {
+            of.sort(Comparator.comparingInt(this::depth));
+            if (of.size() == 1 || depth(of.get(0)) < depth(of.get(1))) {
+                cls = of.get(0);
+            }
+        }
         return cls != null && generated.contains(cls) && !isByValue(cls) ? cls : null;
     }
 
     /**
      * How an element of an array of structs crosses, its value written as {@code _e}, or {@code null}
      * when the element is no struct of the catalog or has no class: a value of a generated class
-     * through its pointer, else as #ObjectLayerGenerator#marshalArg passes one such struct.
+     * through its pointer, else as #ObjectClassGenerator#marshalArg passes one such struct.
      */
-    private ObjectLayerGenerator.Arg structElement(String elem, String fn, Set<String> generated) {
-        String t = ObjectLayerGenerator.cleanType(elem);
+    private Arg structElement(String elem, String fn, Set<String> generated) {
+        String t = cleanType(elem);
         boolean struct = false;
         for (JsonNode s : root.path("structs")) {
             struct |= s.path("name").asText().equals(t) && !s.path("fields").isEmpty();
@@ -494,9 +524,9 @@ public class ObjectClassGenerator {
         }
         String held = heldClass(t + " *", generated);
         if (held != null) {
-            return new ObjectLayerGenerator.Arg(held, "_e", "_e.getInner()");
+            return new Arg(held, "_e", "_e.getInner()");
         }
-        ObjectLayerGenerator.Arg a = ObjectLayerGenerator.marshalArg(t + " *", "_e", fn);
+        Arg a = marshalArg(t + " *", "_e", fn);
         return a == null || a.javaType().equals("Temporal") ? null : a;
     }
 
@@ -510,18 +540,18 @@ public class ObjectClassGenerator {
     }
 
     /**
-     * The single value out-parameter a {@code bool} function folds to, as #ObjectLayerGenerator folds
+     * The single value out-parameter a {@code bool} function folds to, as #ObjectClassGenerator folds
      * the bool+result pattern, or {@code null}.
      */
     private static String resultOut(JsonNode f) {
         JsonNode params = f.path("params");
         List<String> unfolded = new ArrayList<>();
         for (String o : outParams(f)) {
-            if (!ObjectLayerGenerator.isSizeOut(params, o)) {
+            if (!isSizeOut(params, o)) {
                 unfolded.add(o);
             }
         }
-        String retC = ObjectLayerGenerator.cleanType(FunctionsGenerator.slotType(f.path("returnType")));
+        String retC = cleanType(FunctionsGenerator.slotType(f.path("returnType")));
         return retC.equals("bool") && unfolded.size() == 1 ? unfolded.get(0) : null;
     }
 
@@ -549,36 +579,68 @@ public class ObjectClassGenerator {
             // Arrays sharing a count (the values and their nodata flags) have the length of the first.
             countOf.putIfAbsent(n, a.path("param").asText());
         }
-        List<ObjectLayerGenerator.Arg> args = new ArrayList<>();
+        Set<String> outputArrays = new HashSet<>();
+        for (JsonNode a : f.path("shape").path("outputArrays")) {
+            outputArrays.add(a.path("param").asText());
+        }
+        Set<String> nullable = new HashSet<>();
+        for (JsonNode n : f.path("shape").path("nullable")) {
+            nullable.add(n.asText());
+        }
+        List<Arg> args = new ArrayList<>();
         List<String> call = new ArrayList<>(given);
         StringBuilder prelude = new StringBuilder();
         List<String> kept = new ArrayList<>();
+        List<String> released = new ArrayList<>();
         for (int i = given.size(); i < params.size(); i++) {
             JsonNode p = params.get(i);
             String pname = p.path("name").asText();
-            String name = ObjectLayerGenerator.sanitize(pname);
-            String pC = ObjectLayerGenerator.cleanType(FunctionsGenerator.slotType(p));
+            String name = sanitize(pname);
+            String pC = cleanType(FunctionsGenerator.slotType(p));
             if (i == receiver) {
                 call.add(self);
                 continue;
             }
+            if (pname.equals(arrayCount(f))) {
+                prelude.append("        Pointer _count = jnr.ffi.Memory.allocateDirect(")
+                       .append("jnr.ffi.Runtime.getSystemRuntime(), Long.BYTES);\n");
+                call.add("_count");
+                continue;
+            }
             if (outs.contains(pname)) {
-                if (ObjectLayerGenerator.isSizeOut(params, pname) || pname.equals(result)) {
+                if (isSizeOut(params, pname) || pname.equals(result)) {
+                    continue;
+                }
+                // An output array beside the answered one (the bins of a split) is not answered.
+                // An array of scalars goes to a slot whose array is freed after the call, whether
+                // or not the catalog marks it nullable: tint_value_split tags its bins @nullable
+                // and refuses a NULL. An array of pointers owns its elements too, so it is NULL
+                // where the catalog marks it nullable and the member deferred otherwise.
+                if (outputArrays.contains(pname) && pC.endsWith("**") && !pC.endsWith("***")
+                        && scalarReturn(pC.substring(0, pC.length() - 2).trim()) != null) {
+                    prelude.append("        Pointer _").append(name).append(" = jnr.ffi.Memory.allocateDirect(")
+                           .append("jnr.ffi.Runtime.getSystemRuntime(), Long.BYTES, true);\n");
+                    call.add("_" + name);
+                    released.add("_" + name);
+                    continue;
+                }
+                if (outputArrays.contains(pname) && nullable.contains(pname)) {
+                    call.add("null");
                     continue;
                 }
                 deferred.add(where + " — out-parameter " + pname + " of type " + pC);
                 return null;
             }
             if (countOf.containsKey(pname)) {
-                String arr = ObjectLayerGenerator.sanitize(countOf.get(pname));
+                String arr = sanitize(countOf.get(pname));
                 boolean list = !arrays.get(countOf.get(pname)).path("element").path("canonical").asText()
                         .matches("int|int32_t|double|bool");
                 call.add(list ? "(" + arr + " == null ? 0 : " + arr + ".size())"
                         : "(" + arr + " == null ? 0 : " + arr + ".length)");
                 continue;
             }
-            if (ObjectLayerGenerator.isByteInput(params, i)) {
-                args.add(new ObjectLayerGenerator.Arg("byte[]", name, name));
+            if (isByteInput(params, i)) {
+                args.add(new Arg("byte[]", name, name));
                 call.add(name);
                 i++;
                 continue;
@@ -591,7 +653,7 @@ public class ObjectClassGenerator {
                 if (elem.replace("const ", "").trim().equals("text *")) {
                     // Each text is a value the wrapper builds and Java owns
                     String texts = buf + "Texts";
-                    args.add(new ObjectLayerGenerator.Arg("java.util.List<String>", name, buf));
+                    args.add(new Arg("java.util.List<String>", name, buf));
                     prelude.append("        Pointer[] ").append(texts).append(" = ").append(name)
                            .append(" == null ? null : new Pointer[").append(name).append(".size()];\n");
                     fill = texts + "[_i] = GeneratedFunctions.cstring_to_text(" + name + ".get(_i));\n"
@@ -599,13 +661,13 @@ public class ObjectClassGenerator {
                     kept.add(texts);
                 } else if (held != null) {
                     // Each element owns its value, which the list keeps
-                    args.add(new ObjectLayerGenerator.Arg("java.util.List<" + held + ">", name, buf));
+                    args.add(new Arg("java.util.List<" + held + ">", name, buf));
                     fill = buf + ".putPointer((long) _i * Long.BYTES, " + name + ".get(_i).getInner());";
                     kept.add(name);
                 } else if (elem.matches("int|int32_t|double")) {
                     String jt = elem.equals("double") ? "double" : "int";
                     String width = elem.equals("double") ? "Double.BYTES" : "Integer.BYTES";
-                    args.add(new ObjectLayerGenerator.Arg(jt + "[]", name, buf));
+                    args.add(new Arg(jt + "[]", name, buf));
                     prelude.append("        Pointer ").append(buf).append(" = null;\n")
                            .append("        if (").append(name).append(" != null) {\n")
                            .append("            ").append(buf).append(" = jnr.ffi.Memory.allocateDirect(")
@@ -619,10 +681,10 @@ public class ObjectClassGenerator {
                     // An array of structs (the validity periods of a raster series) holds each
                     // element's bytes at the stride the catalog's layout gives, as
                     // ObjectLayerGenerator#structSize reads an array of spans back.
-                    ObjectLayerGenerator.Arg e = structElement(elem, f.path("name").asText(), generated);
-                    int stride = ObjectLayerGenerator.structSize(root, elem);
+                    Arg e = structElement(elem, f.path("name").asText(), generated);
+                    int stride = structSize(root, elem);
                     String expr = e.callExpr().replace("_e", name + ".get(_i)");
-                    args.add(new ObjectLayerGenerator.Arg("java.util.List<? extends " + e.javaType() + ">",
+                    args.add(new Arg("java.util.List<? extends " + e.javaType() + ">",
                             name, buf));
                     prelude.append("        Pointer ").append(buf).append(" = null;\n")
                            .append("        if (").append(name).append(" != null) {\n")
@@ -639,7 +701,7 @@ public class ObjectClassGenerator {
                     continue;
                 } else if (elem.equals("bool")) {
                     // A C bool is one byte.
-                    args.add(new ObjectLayerGenerator.Arg("boolean[]", name, buf));
+                    args.add(new Arg("boolean[]", name, buf));
                     prelude.append("        Pointer ").append(buf).append(" = null;\n")
                            .append("        if (").append(name).append(" != null) {\n")
                            .append("            ").append(buf).append(" = jnr.ffi.Memory.allocateDirect(")
@@ -667,19 +729,15 @@ public class ObjectClassGenerator {
             String vc = valueClassOf(p);
             String held = heldClass(pC, generated);
             String t = pointee(pC);
-            ObjectLayerGenerator.Arg a;
+            Arg a;
             if (vc != null) {
-                a = new ObjectLayerGenerator.Arg(vc, name, name + ".value()");
+                a = new Arg(vc, name, name + ".value()");
             } else if (held != null) {
-                a = new ObjectLayerGenerator.Arg(held, name, name + ".getInner()");
-            } else if (t != null && TEMPORAL_C.contains(t)) {
-                a = new ObjectLayerGenerator.Arg("types.temporal.Temporal", name, name + ".getInner()");
-            } else if ("STBox".equals(t)) {
-                a = new ObjectLayerGenerator.Arg("types.boxes.STBox", name, name + ".get_inner()");
-            } else if (enumNames.contains(pC)) {
-                a = new ObjectLayerGenerator.Arg("int", name, name);
+                a = new Arg(held, name, name + ".getInner()");
+            } else if (enumNames.contains(pC) || pC.equals("DateADT")) {
+                a = new Arg("int", name, name);
             } else {
-                a = ObjectLayerGenerator.marshalArg(pC, name, f.path("name").asText());
+                a = marshalArg(pC, name, f.path("name").asText());
                 if (a != null && a.javaType().equals("Temporal")) {
                     a = null;
                 }
@@ -691,7 +749,242 @@ public class ObjectClassGenerator {
             args.add(a);
             call.add(a.callExpr());
         }
-        return new Call(args, call, prelude.toString(), kept);
+        return new Call(args, call, prelude.toString(), kept, released);
+    }
+
+    /**
+     * The out-parameter holding the length of the array f answers ({@code shape.arrayReturn}, its
+     * {@code lengthFrom} a parameter), or {@code null} when f answers no such array.
+     */
+    private static String arrayCount(JsonNode f) {
+        JsonNode ar = f.path("shape").path("arrayReturn");
+        if (ar.isMissingNode() || !ar.path("lengthFrom").path("kind").asText().equals("param")) {
+            return null;
+        }
+        return ar.path("lengthFrom").path("name").asText(null);
+    }
+
+    /**
+     * The Java type of the elements of an array result and how element {@code _i} is read from the
+     * block {@code _r}, or {@code null}: a pointer of a class in its class, a struct the catalog
+     * states copied out of the block by its copy function into its class, a scalar read at its
+     * width, a timestamp converted as the flat layer converts one.
+     */
+    private String[] arrayElement(String elem, Set<String> generated) {
+        String e = cleanType(elem).replace("struct ", "").trim();
+        if (e.endsWith("**")) {
+            return null;
+        }
+        if (e.endsWith("*")) {
+            String held = heldClass(e, generated);
+            if (held == null) {
+                return null;
+            }
+            return new String[] {held, wrap(held, "_r.getPointer((long) _i * Long.BYTES)")};
+        }
+        String held = heldClass(e + " *", generated);
+        if (held != null) {
+            String copy = e.toLowerCase(Locale.ROOT) + "_copy";
+            JsonNode cf = functions.get(copy);
+            int size = structSize(root, e);
+            if (cf == null || cf.path("params").size() != 1 || size <= 0) {
+                return null;
+            }
+            return new String[] {held, "new " + held + "(GeneratedFunctions." + copy + "(_r.slice((long) _i * "
+                    + size + ")))"};
+        }
+        return switch (e) {
+            case "int", "int32_t", "uint32_t", "DateADT" ->
+                    new String[] {"Integer", "_r.getInt((long) _i * Integer.BYTES)"};
+            case "int64_t", "uint64_t" -> new String[] {"Long", "_r.getLong((long) _i * Long.BYTES)"};
+            case "double" -> new String[] {"Double", "_r.getDouble((long) _i * Double.BYTES)"};
+            case "bool" -> new String[] {"Boolean", "_r.getByte(_i) != 0"};
+            case "TimestampTz" -> new String[] {"java.time.OffsetDateTime",
+                    "utils.TimestampTzConverter.toOffsetDateTime(_r.getLong((long) _i * Long.BYTES))"};
+            default -> null;
+        };
+    }
+
+    /**
+     * The field of each root struct that holds the MEOS type of a value, as MEOS.NET's
+     * {@code factory_file} names it: a pointer to one of these is answered as the class of its type.
+     */
+    static final Map<String, String> DISCRIMINATOR = new LinkedHashMap<>();
+
+    /** The structs that begin with the Temporal header, as MEOS.NET's {@code TEMPORAL_STRUCTS}. */
+    static final Set<String> TEMPORAL_STRUCTS = Set.of("Temporal", "TInstant", "TSequence", "TSequenceSet");
+    static {
+        DISCRIMINATOR.put("Temporal", "temptype");
+        DISCRIMINATOR.put("Set", "settype");
+        DISCRIMINATOR.put("Span", "spantype");
+        DISCRIMINATOR.put("SpanSet", "spansettype");
+    }
+
+    /**
+     * How a pointer the class holds is answered as a value of the class: through #factory for a root
+     * the factory discriminates, so the value is of the class its own type names, else its constructor.
+     */
+    private String wrap(String cls, String ptr) {
+        if (discriminated.contains(cls)) {
+            return "MeosFactory.wrap" + cls + "(" + ptr + ")";
+        }
+        return "new " + cls + "(" + ptr + ")";
+    }
+
+    /**
+     * How a reader of the class answers the pointer {@code _r}: through the factory, cast to the class,
+     * for a class whose values the factory discriminates, so a {@code TFloat} read from text is the
+     * {@code TFloatSeq} its text states; else its constructor.
+     */
+    private String readerAnswer(String cls) {
+        String c = ctype.get(cls);
+        String rootCls = c != null && TEMPORAL_STRUCTS.contains(c) ? "Temporal" : c;
+        if (rootCls != null && discriminated.contains(rootCls) && !cls.equals(rootCls)) {
+            return "(" + cls + ") MeosFactory.wrap" + rootCls + "(_r)";
+        }
+        return wrap(cls, "_r");
+    }
+
+    /**
+     * The roots the factory discriminates: those generated whose struct the catalog states with the
+     * field holding the MEOS type, set by #run before any class is written.
+     */
+    private final Set<String> discriminated = new HashSet<>();
+
+    /** Whether a catalog struct states the field. */
+    private boolean hasField(String struct, String field) {
+        for (JsonNode s : root.path("structs")) {
+            if (s.path("name").asText().equals(struct)) {
+                for (JsonNode f : s.path("fields")) {
+                    if (f.path("name").asText().equals(field)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** The byte offset of a field of a catalog struct. */
+    private int fieldOffset(String struct, String field) {
+        for (JsonNode s : root.path("structs")) {
+            if (s.path("name").asText().equals(struct)) {
+                for (JsonNode f : s.path("fields")) {
+                    if (f.path("name").asText().equals(field)) {
+                        return f.path("offset_bits").asInt() / 8;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException(struct + "." + field + " is not in the catalog");
+    }
+
+    /** The value of a constant of a catalog enum. */
+    private Integer enumValue(String en, String name) {
+        for (JsonNode e : root.path("enums")) {
+            if (e.path("name").asText().equals(en)) {
+                for (JsonNode v : e.path("values")) {
+                    if (v.path("name").asText().equals(name)) {
+                        return v.path("value").asInt();
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The factory, as MEOS.NET's {@code MEOSFactory}: a MEOS value carries its type in its header, so
+     * a pointer of a root is answered as the class the object model gives that type, read at the offset
+     * the catalog's layout of the struct puts the field at; a temporal value of a leaf with classes per
+     * subtype is refined by its {@code subtype} field. A type no class carries is answered as the root.
+     */
+    private String factory(Set<String> generated) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(header())
+          .append("/**\n * Answers a MEOS pointer as the class the object model gives the type the value carries\n")
+          .append(" * in its header.\n */\n")
+          .append("public final class MeosFactory {\n\n    private MeosFactory() {\n    }\n");
+        Map<String, Integer> subValue = new LinkedHashMap<>();
+        for (JsonNode v : root.path("objectModel").path("axes").path("subtype").path("values")) {
+            if (v.hasNonNull("class")) {
+                subValue.put(v.path("class").asText(), v.path("value").asInt());
+            }
+        }
+        for (Map.Entry<String, String> d : DISCRIMINATOR.entrySet()) {
+            String rootCls = d.getKey();
+            if (!discriminated.contains(rootCls)) {
+                continue;
+            }
+            int off = fieldOffset(rootCls, d.getValue());
+            TreeMap<Integer, String> cases = new TreeMap<>();
+            for (Map.Entry<String, String> m : meostype.entrySet()) {
+                String cls = m.getKey();
+                if (!generated.contains(cls) || !rootCls.equals(ctype.get(cls))) {
+                    continue;
+                }
+                Integer value = enumValue("MeosType", m.getValue());
+                if (value == null) {
+                    continue;
+                }
+                List<String[]> concrete = new ArrayList<>();
+                int subOff = rootCls.equals("Temporal") ? fieldOffset("Temporal", "subtype") : -1;
+                if (rootCls.equals("Temporal")) {
+                    for (Map.Entry<String, String> sfx : SUBTYPE_SUFFIX.entrySet()) {
+                        String c = cls + sfx.getValue();
+                        if (generated.contains(c) && cls.equals(parent.get(c)) && subValue.containsKey(sfx.getKey())) {
+                            concrete.add(new String[] {String.valueOf(subValue.get(sfx.getKey())), c});
+                        }
+                    }
+                }
+                if (concrete.isEmpty()) {
+                    cases.put(value, "                return new " + cls + "(p);  // " + m.getValue() + "\n");
+                } else {
+                    StringBuilder c = new StringBuilder("                // " + m.getValue() + "\n"
+                            + "                switch (p.getByte(" + subOff + ") & 0xff) {\n");
+                    for (String[] k : concrete) {
+                        c.append("                    case ").append(k[0]).append(":\n")
+                         .append("                        return new ").append(k[1]).append("(p);\n");
+                    }
+                    c.append("                    default:\n                        return new ").append(cls)
+                     .append("(p);\n                }\n");
+                    cases.put(value, c.toString());
+                }
+            }
+            sb.append("\n    /** A pointer to a {@code ").append(rootCls).append("} as the class of its {@code ")
+              .append(d.getValue()).append("}, at byte ").append(off).append("; {@code null} for none. */\n")
+              .append("    public static ").append(rootCls).append(" wrap").append(rootCls).append("(Pointer p) {\n")
+              .append("        if (p == null) {\n            return null;\n        }\n")
+              .append("        switch (p.getByte(").append(off).append(") & 0xff) {\n");
+            for (Map.Entry<Integer, String> c : cases.entrySet()) {
+                sb.append("            case ").append(c.getKey()).append(":\n").append(c.getValue());
+            }
+            sb.append("            default:\n                return new ").append(rootCls).append("(p);\n")
+              .append("        }\n    }\n");
+        }
+        sb.append("}\n");
+        return sb.toString();
+    }
+
+    /** The answer of a function answering an array: a list of its elements, or {@code null}. */
+    private String[] arrayAnswer(JsonNode f, String invoke, Set<String> generated) {
+        String elem = f.path("shape").path("arrayReturn").path("element").path("canonical").asText();
+        String[] el = arrayElement(elem, generated);
+        if (el == null) {
+            return null;
+        }
+        String type = "java.util.List<" + el[0] + ">";
+        return new String[] {type,
+                "        Pointer _r = " + invoke + ";\n"
+                + "        if (_r == null) {\n            return null;\n        }\n"
+                + "        int _n = _count.getInt(0);\n"
+                + "        " + type + " _out = new java.util.ArrayList<>(_n);\n"
+                + "        for (int _i = 0; _i < _n; _i++) {\n"
+                + "            _out.add(" + el[1] + ");\n"
+                + "        }\n"
+                // MEOS allocates the array; each element is a value of its own or copied above
+                + "        com.kenai.jffi.MemoryIO.getInstance().freeMemory(_r.address());\n"
+                + "        return _out;\n"};
     }
 
     /**
@@ -702,20 +995,32 @@ public class ObjectClassGenerator {
      * With {@code boxed}, a primitive answer is boxed so an absent value can be stated.
      */
     private String[] answer(JsonNode f, String invoke, Set<String> generated, boolean boxed) {
-        String retC = ObjectLayerGenerator.cleanType(FunctionsGenerator.slotType(f.path("returnType")));
+        if (arrayCount(f) != null) {
+            return arrayAnswer(f, invoke, generated);
+        }
+        String retC = cleanType(FunctionsGenerator.slotType(f.path("returnType")));
         String result = resultOut(f);
         if (result != null) {
             String outT = "";
             for (JsonNode p : f.path("params")) {
                 if (p.path("name").asText().equals(result)) {
-                    outT = ObjectLayerGenerator.cleanType(FunctionsGenerator.slotType(p));
+                    outT = cleanType(FunctionsGenerator.slotType(p));
                 }
             }
             String[] r = switch (outT) {
-                case "int *", "int32_t *" -> new String[] {"Integer", "_r.getInt(0)"};
+                case "int *", "int32_t *", "DateADT *" -> new String[] {"Integer", "_r.getInt(0)"};
                 case "double *" -> new String[] {"Double", "_r.getDouble(0)"};
                 case "int64_t *", "uint64_t *" -> new String[] {"Long", "_r.getLong(0)"};
-                default -> null;
+                case "bool *" -> new String[] {"Boolean", "_r.getByte(0) != 0"};
+                case "TimestampTz *" -> new String[] {"java.time.OffsetDateTime",
+                        "utils.TimestampTzConverter.toOffsetDateTime(_r.getLong(0))"};
+                default -> {
+                    String inner = outT.endsWith("**") ? heldClass(outT.substring(0, outT.length() - 1), generated)
+                            : null;
+                    // GeneratedFunctions answers the address the out-parameter holds
+                    // (FunctionsGenerator, the pointer result of a bool result pattern).
+                    yield inner == null ? null : new String[] {inner, wrap(inner, "_r")};
+                }
             };
             return r == null ? null : new String[] {r[0],
                     "        Pointer _r = " + invoke + ";\n        return _r == null ? null : " + r[1] + ";\n"};
@@ -726,22 +1031,24 @@ public class ObjectClassGenerator {
         }
         String held = heldClass(retC, generated);
         String t = pointee(retC);
-        if (held != null || "STBox".equals(t)) {
-            String cls = held != null ? held : "types.boxes.STBox";
-            return new String[] {cls, "        Pointer _r = " + invoke + ";\n        return _r == null ? null : new "
-                    + cls + "(_r);\n"};
-        }
-        if (t != null && TEMPORAL_C.contains(t)) {
-            return new String[] {"types.temporal.Temporal",
-                    "        return types.temporal.Factory.create_temporal(" + invoke + ");\n"};
+        if (held != null) {
+            return new String[] {held, "        Pointer _r = " + invoke + ";\n        return _r == null ? null : "
+                    + wrap(held, "_r") + ";\n"};
         }
         if (retC.equals("void")) {
             return new String[] {"void", "        " + invoke + ";\n"};
         }
+        if (retC.equals("Interval *")) {
+            return new String[] {"java.time.Duration",
+                    "        return utils.ConversionUtils.interval_to_timedelta(" + invoke + ");\n"};
+        }
+        if (retC.equals("DateADT")) {
+            return new String[] {boxed ? "Integer" : "int", "        return " + invoke + ";\n"};
+        }
         String java = retC.equals("uint8_t *") && !outParams(f).isEmpty() ? "byte[]"
                 : retC.equals("size_t") ? "long"
                 : enumNames.contains(retC) ? "int"
-                : ObjectLayerGenerator.scalarReturn(retC);
+                : scalarReturn(retC);
         if (java == null) {
             return null;
         }
@@ -770,7 +1077,7 @@ public class ObjectClassGenerator {
             deferred.add(where + " — " + fn + " is no public function");
             return null;
         }
-        if (!ObjectLayerGenerator.sanitize(name).equals(name)) {
+        if (!sanitize(name).equals(name)) {
             deferred.add(where + " — a Java keyword");
             return null;
         }
@@ -778,7 +1085,7 @@ public class ObjectClassGenerator {
         int at = entry.path("receiver").asText("").equals("right") ? 1 : 0;
         JsonNode r = params.path(at);
         boolean own = !r.isMissingNode() && (isByValue(cls) ? cls.equals(valueClassOf(r))
-                : cls.equals(heldClass(FunctionsGenerator.slotType(r), generated)));
+                : isSelfOrAncestor(heldClass(FunctionsGenerator.slotType(r), generated), cls));
         Call c = call(f, List.of(), own ? at : -1, isByValue(cls) ? "value" : "getInner()", generated, where);
         if (c == null) {
             return null;
@@ -823,8 +1130,8 @@ public class ObjectClassGenerator {
                 deferred.add(where + " — aggregate " + f.path("name").asText());
                 continue;
             }
-            List<ObjectLayerGenerator.Arg> args = new ArrayList<>();
-            args.add(new ObjectLayerGenerator.Arg("java.util.List<" + cls + ">", "values", "values"));
+            List<Arg> args = new ArrayList<>();
+            args.add(new Arg("java.util.List<" + cls + ">", "values", "values"));
             args.addAll(c.args());
             String body = c.body("        Pointer _state = null;\n"
                     + "        for (" + cls + " _v : values) {\n"
@@ -935,7 +1242,7 @@ public class ObjectClassGenerator {
             } else if (m.isStatic()) {
                 sb.append("    public static ").append(cls).append(' ').append(m.name()).append('(').append(params)
                   .append(") {\n        Pointer _r = ").append(invoke).append(";\n")
-                  .append("        return _r == null ? null : new ").append(cls).append("(_r);\n    }\n");
+                  .append("        return _r == null ? null : ").append(readerAnswer(cls)).append(";\n    }\n");
             } else {
                 sb.append("    public ").append(m.javaReturn()).append(' ').append(m.name()).append('(')
                   .append(params).append(") {\n        return ").append(invoke).append(";\n    }\n");
@@ -948,22 +1255,6 @@ public class ObjectClassGenerator {
         }
         sb.append("}\n");
         return sb.toString();
-    }
-
-    /** The classes the hand layer defines, by their simple names, lower-cased. */
-    private static Set<String> handClasses(Path handDir) throws IOException {
-        Set<String> out = new HashSet<>();
-        if (!Files.isDirectory(handDir)) {
-            return out;
-        }
-        try (Stream<Path> s = Files.walk(handDir)) {
-            s.filter(p -> p.toString().endsWith(".java"))
-             .forEach(p -> {
-                 String n = p.getFileName().toString();
-                 out.add(n.substring(0, n.length() - 5).toLowerCase(Locale.ROOT));
-             });
-        }
-        return out;
     }
 
     /** The generated ancestors of the class, nearest first. */
@@ -979,30 +1270,32 @@ public class ObjectClassGenerator {
 
     /** The name and the Java parameter types of a method, which no two methods of a class share. */
     private static String signature(Method m) {
-        return m.name() + m.args().stream().map(ObjectLayerGenerator.Arg::javaType).toList();
+        return m.name() + m.args().stream().map(Arg::javaType).toList();
     }
 
-    void run(Path outDir, Path handDir) throws IOException {
-        Set<String> hand = handClasses(handDir);
+    void run(Path outDir) throws IOException {
         Set<String> generated = new TreeSet<>();
-        root.path("objectModel").path("classes").fieldNames().forEachRemaining(c -> {
-            if (!hand.contains(c.toLowerCase(Locale.ROOT))) {
-                generated.add(c);
-            }
-        });
+        root.path("objectModel").path("classes").fieldNames().forEachRemaining(generated::add);
         Files.createDirectories(outDir);
         try (Stream<Path> s = Files.list(outDir)) {
             for (Path p : s.filter(p -> p.toString().endsWith(".java")).toList()) {
                 Files.delete(p);
             }
         }
+        for (Map.Entry<String, String> d : DISCRIMINATOR.entrySet()) {
+            if (generated.contains(d.getKey()) && hasField(d.getKey(), d.getValue())) {
+                discriminated.add(d.getKey());
+            }
+        }
         Files.writeString(outDir.resolve("MeosObject.java"), base());
+        Files.writeString(outDir.resolve("MeosFactory.java"), factory(generated));
         Set<String> members = memberClasses();
         members.retainAll(generated);
 
         // Ancestors first, so a class sees the names its ancestors already carry.
         Map<String, Set<String>> names = new HashMap<>();
         Map<String, String> writerOf = new HashMap<>();
+        Map<String, List<Method>> methodsOf = new HashMap<>();
         List<String> order = new ArrayList<>(generated);
         order.sort(Comparator.comparingInt(c -> generatedAncestors(c, generated).size()));
         int methodCount = 0;
@@ -1041,6 +1334,7 @@ public class ObjectClassGenerator {
                 }
             }
             names.put(cls, taken);
+            methodsOf.put(cls, methods);
             methodCount += methods.size();
 
             String inherited = anc.isEmpty() ? null : writerOf.get(anc.get(0));
@@ -1051,7 +1345,11 @@ public class ObjectClassGenerator {
             writerOf.put(cls, writer);
             String toString = null;
             String w = writer;
-            Optional<Method> asText = methods.stream()
+            List<Method> visible = new ArrayList<>(methods);
+            for (String a : anc) {
+                visible.addAll(methodsOf.getOrDefault(a, List.of()));
+            }
+            Optional<Method> asText = visible.stream()
                     .filter(m -> !m.isStatic() && m.fn().equals(w)).findFirst();
             if (asText.isPresent() && !Objects.equals(writer, inherited)) {
                 Method m = asText.get();
@@ -1072,20 +1370,202 @@ public class ObjectClassGenerator {
     }
 
     public static void main(String[] args) throws IOException {
-        if (args.length < 3) {
-            System.err.println("usage: ObjectClassGenerator <meos-idl.json> <output dir> <hand types dir>"
-                    + " [<family>,...]");
+        if (args.length != 2) {
+            System.err.println("usage: ObjectClassGenerator <meos-idl.json> <output dir>");
             System.exit(2);
         }
         JsonNode root = new ObjectMapper().readTree(new File(args[0]));
-        ObjectClassGenerator g = new ObjectClassGenerator(root);
-        if (args.length > 3) {
-            g.memberFamilies.addAll(Arrays.asList(args[3].split(",")));
-        } else {
-            // Every family the catalog states, and the core, whose classes state none.
-            g.memberFamilies.add("");
-            root.path("families").forEach(f -> g.memberFamilies.add(f.asText()));
+        new ObjectClassGenerator(root).run(Paths.get(args[1]));
+    }
+
+    // The marshalling of the arguments and the results the members share.
+
+    /**
+     * One argument of an emitted method: the Java type the caller passes, its name, and the
+     * expression forwarded to the wrapper (the name itself for a pass-through, or a conversion).
+     */
+    record Arg(String javaType, String name, String callExpr) {}
+
+    /**
+     * Size in bytes of a catalog struct laid out by the C rules on the 64-bit targets the binding ships
+     * for: each field sits at a multiple of its own alignment, and the whole is padded to a multiple of
+     * its widest field. This is the stride of an array of that struct.
+     */
+    static int structSize(JsonNode root, String name) {
+        int offset = 0;
+        int widest = 1;
+        for (JsonNode f : structOf(root, name).path("fields")) {
+            int[] sa = sizeAlign(root, FunctionsGenerator.slotType(f).trim());
+            widest = Math.max(widest, sa[1]);
+            offset = (offset + sa[1] - 1) / sa[1] * sa[1] + sa[0];
         }
-        g.run(Paths.get(args[1]), Paths.get(args[2]));
+        return (offset + widest - 1) / widest * widest;
+    }
+
+    /** The alignment in bytes of a catalog struct: the widest alignment among its fields. */
+    private static int structAlign(JsonNode root, String name) {
+        int widest = 1;
+        for (JsonNode f : structOf(root, name).path("fields")) {
+            widest = Math.max(widest, sizeAlign(root, FunctionsGenerator.slotType(f).trim())[1]);
+        }
+        return widest;
+    }
+
+    /**
+     * The {@code {size, alignment}} in bytes of a struct field's C type: a scalar, a fixed-size array, or
+     * a nested catalog struct (a TBox nests two Spans), resolved recursively.
+     */
+    private static int[] sizeAlign(JsonNode root, String cType) {
+        cType = cType.replace("const ", "").trim();
+        int bracket = cType.indexOf('[');
+        if (bracket >= 0) { // a fixed-size array field, e.g. char[4]
+            int[] base = sizeAlign(root, cType.substring(0, bracket).trim());
+            int count = Integer.parseInt(cType.substring(bracket + 1, cType.indexOf(']')).trim());
+            return new int[]{base[0] * count, base[1]};
+        }
+        if (isStruct(root, cType)) {
+            return new int[]{structSize(root, cType), structAlign(root, cType)};
+        }
+        int size = scalarBytes(resolveTypedef(root, cType));
+        return new int[]{size, size};
+    }
+
+    /**
+     * The type a name MEOS keeps from PostgreSQL (TimestampTz, DateADT, Datum, Oid, ...) stands for,
+     * through the catalog's {@code typedefs}, after the {@code const} qualifier is dropped; any other
+     * type as it is.
+     */
+    private static String resolveTypedef(JsonNode root, String cType) {
+        String type = cType.replace("const ", "").trim();
+        for (JsonNode t : root.path("typedefs")) {
+            if (t.path("name").asText().equals(type)) {
+                return resolveTypedef(root, t.path("canonical").asText());
+            }
+        }
+        return type;
+    }
+
+    /** Whether the catalog defines a struct of this name. */
+    private static boolean isStruct(JsonNode root, String name) {
+        for (JsonNode s : root.path("structs")) {
+            if (s.path("name").asText().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static JsonNode structOf(JsonNode root, String name) {
+        for (JsonNode s : root.path("structs")) {
+            if (s.path("name").asText().equals(name)) {
+                return s;
+            }
+        }
+        throw new IllegalStateException("struct " + name + " not found in the catalog");
+    }
+
+    /** Size in bytes of a scalar C type; an unhandled type is an error. */
+    private static int scalarBytes(String cType) {
+        cType = cType.replace("const ", "").trim();
+        if (cType.endsWith("*")) {
+            return 8;
+        }
+        return switch (cType) {
+            case "bool", "char", "int8_t", "uint8_t" -> 1;
+            case "short", "int16_t", "uint16_t" -> 2;
+            case "int", "int32_t", "uint32_t", "unsigned int", "float" -> 4;
+            case "long", "int64_t", "uint64_t", "double", "size_t", "uintptr_t" -> 8;
+            default -> throw new IllegalStateException("unhandled struct field type: " + cType);
+        };
+    }
+
+    /**
+     * The Java return type of the {@code GeneratedFunctions} wrapper for a scalar/string/timestamp
+     * return, matching {@code FunctionsGenerator.mapCTypeToJavaWrapper}, or {@code null} if the return
+     * is not one this slice returns directly.
+     */
+    static String scalarReturn(String retC) {
+        return switch (retC) {
+            case "bool"                              -> "boolean";
+            case "int", "int32_t", "uint32_t"        -> "int";
+            case "long", "int64_t", "uint64_t"       -> "long";
+            case "double"                            -> "double";
+            case "float"                             -> "float";
+            case "char *"                            -> "String";
+            case "TimestampTz"                       -> "java.time.OffsetDateTime";
+            default                                  -> null;
+        };
+    }
+
+    /**
+     * How to marshal one argument that is no object of the type layer, or {@code null}: a scalar and a
+     * {@code TimestampTz} pass straight through (the wrapper takes the primitive resp. the
+     * {@code OffsetDateTime}), a raw byte buffer as its pointer, an {@code Interval *} as the
+     * {@code Duration} the flat layer's helpers convert, a string as itself.
+     */
+    static Arg marshalArg(String pC, String name, String fnName) {
+        String scalar = switch (pC) {
+            case "bool"                              -> "boolean";
+            case "int8_t", "uint8_t"                 -> "byte";
+            case "int", "int32_t", "uint32_t"        -> "int";
+            case "long", "int64_t", "uint64_t",
+                 "size_t", "uintptr_t"               -> "long";
+            case "double"                            -> "double";
+            case "float"                             -> "float";
+            default                                  -> null;
+        };
+        if (scalar != null) {
+            return new Arg(scalar, name, name);
+        }
+        return switch (pC) {
+            // A raw byte buffer (a WKB) is passed as the pointer it already is.
+            case "uint8_t *"   -> new Arg("Pointer", name, name);
+            case "Interval *"  -> new Arg("java.time.Duration", name,
+                    "utils.ConversionUtils.timedelta_to_interval(" + name + ")");
+            case "TimestampTz" -> new Arg("java.time.OffsetDateTime", name, name);
+            case "char *"      -> new Arg("String", name, name);
+            default            -> null;
+        };
+    }
+
+    /**
+     * Whether parameter {@code i} is a byte buffer followed by its {@code size_t} length, which the
+     * wrapper takes as one {@code byte[]} (FunctionsGenerator.isByteInput), so the method does too.
+     */
+    static boolean isByteInput(JsonNode params, int i) {
+        return i + 1 < params.size()
+                && cleanType(FunctionsGenerator.slotType(params.get(i))).equals("uint8_t *")
+                && cleanType(FunctionsGenerator.slotType(params.get(i + 1))).equals("size_t");
+    }
+
+    /** Whether the named parameter is a {@code size_t *} out-parameter the wrapper folds internally. */
+    static boolean isSizeOut(JsonNode params, String name) {
+        for (JsonNode p : params) {
+            if (p.path("name").asText().equals(name)) {
+                return cleanType(FunctionsGenerator.slotType(p)).contains("size_t");
+            }
+        }
+        return false;
+    }
+
+    static String cleanType(String c) {
+        return c.replace("const ", "").trim();
+    }
+
+    private static final Set<String> JAVA_KEYWORDS = Set.of(
+            "abstract","assert","boolean","break","byte","case","catch","char",
+            "class","const","continue","default","do","double","else","enum",
+            "extends","final","finally","float","for","goto","if","implements",
+            "import","instanceof","int","interface","long","native","new",
+            "package","private","protected","public","return","short","static",
+            "strictfp","super","switch","synchronized","this","throw","throws",
+            "transient","try","void","volatile","while"
+    );
+
+    static String sanitize(String name) {
+        if (name.equals("synchronized")) {
+            return "synchronize";
+        }
+        return JAVA_KEYWORDS.contains(name) ? name + "_param" : name;
     }
 }

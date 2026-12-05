@@ -29,8 +29,8 @@ import functions.GeneratedFunctions;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
-import types.basic.tfloat.TFloatInst;
-import types.basic.tpoint.tgeom.TGeomPointInst;
+import types.TFloat;
+import types.TGeomPoint;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -195,14 +195,14 @@ class MeosInternalErrorBranchTest {
             @DisplayName("MeosInternalTypeError (code 2) is catchable as MeosInternalError")
             void internalTypeError_catchableAsInternalError() {
                 assertThrows(MeosInternalError.class,
-                        () -> new TGeomPointInst("POINT(181.0 91.0@not-a-date"));
+                        () -> TGeomPoint.fromText("POINT(181.0 91.0@not-a-date"));
             }
 
             @Test
             @DisplayName("MeosInternalError catch also accepts RuntimeException")
             void internalTypeError_catchableAsRuntimeException() {
                 assertThrows(RuntimeException.class,
-                        () -> new TGeomPointInst("POINT(181.0 91.0@not-a-date"));
+                        () -> TGeomPoint.fromText("POINT(181.0 91.0@not-a-date"));
             }
         }
     }
@@ -331,24 +331,24 @@ class MeosInternalErrorBranchTest {
         class NativeTrigger {
 
             @Test
-            @DisplayName("TGeomPointInst(missing ')'): MeosInternalTypeError (code 2)")
+            @DisplayName("TGeomPoint.fromText(missing ')'): MeosInternalTypeError (code 2)")
             void brokenGeometry_throwsMeosInternalTypeError() {
                 assertThrows(MeosInternalTypeError.class,
-                        () -> new TGeomPointInst("POINT(181.0 91.0@not-a-date"));
+                        () -> TGeomPoint.fromText("POINT(181.0 91.0@not-a-date"));
             }
 
             @Test
-            @DisplayName("TGeomPointInst(missing ')') catchable as MeosInternalError")
+            @DisplayName("TGeomPoint.fromText(missing ')') catchable as MeosInternalError")
             void brokenGeometry_catchableAsMeosInternalError() {
                 assertThrows(MeosInternalError.class,
-                        () -> new TGeomPointInst("POINT(181.0 91.0@not-a-date"));
+                        () -> TGeomPoint.fromText("POINT(181.0 91.0@not-a-date"));
             }
 
             @Test
-            @DisplayName("TGeomPointInst(missing ')') catchable as MeosException")
+            @DisplayName("TGeomPoint.fromText(missing ')') catchable as MeosException")
             void brokenGeometry_catchableAsMeosException() {
                 assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("POINT(181.0 91.0@not-a-date"));
+                        () -> TGeomPoint.fromText("POINT(181.0 91.0@not-a-date"));
             }
         }
     }
@@ -480,7 +480,7 @@ class MeosInternalErrorBranchTest {
             @DisplayName("out-of-range geography coordinates: MeosValueOutOfRangeError or MeosInvalidArgValueError")
             void outOfRangeCoords_throwsExpectedType() {
                 Exception ex = assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("POINT(400.0 200.0)@2024-01-01 00:00:00+00"));
+                        () -> TGeomPoint.fromText("POINT(400.0 200.0)@2024-01-01 00:00:00+00"));
                 assertTrue(
                         ex instanceof MeosValueOutOfRangeError,
                         "Expected MeosValueOutOfRangeError, got: " + ex.getClass().getSimpleName());
@@ -490,7 +490,7 @@ class MeosInternalErrorBranchTest {
             @DisplayName("out-of-range coordinates catchable as MeosException at minimum")
             void outOfRangeCoords_catchableAsMeosException() {
                 assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("POINT(400.0 200.0)@2024-01-01 00:00:00+00"));
+                        () -> TGeomPoint.fromText("POINT(400.0 200.0)@2024-01-01 00:00:00+00"));
             }
         }*/
     }
@@ -621,7 +621,7 @@ class MeosInternalErrorBranchTest {
             @Test
             @DisplayName("div_tfloat_float(x, 0.0): MeosDivisionByZeroError")
             void divByZero_throwsExpectedType() {
-                TFloatInst sog = new TFloatInst("12.5@2024-06-01 08:00:00+00");
+                TFloat sog = TFloat.fromText("12.5@2024-06-01 08:00:00+00");
                 Exception ex = assertThrows(MeosException.class,
                         () -> GeneratedFunctions.div_tfloat_float(sog.getInner(), 0.0));
                 assertTrue(
@@ -632,7 +632,7 @@ class MeosInternalErrorBranchTest {
             @Test
             @DisplayName("div_tfloat_float(x, 0.0) is catchable as MeosException")
             void divByZero_catchableAsMeosException() {
-                TFloatInst sog = new TFloatInst("12.5@2024-06-01 08:00:00+00");
+                TFloat sog = TFloat.fromText("12.5@2024-06-01 08:00:00+00");
                 assertThrows(MeosException.class,
                         () -> GeneratedFunctions.div_tfloat_float(sog.getInner(), 0.0));
             }
@@ -907,14 +907,14 @@ class MeosInternalErrorBranchTest {
             //@DisplayName("parsing incompatible temporal input: MeosAggregationError")
             //void incompatibleInput_throwsMeosAggregationError() {
             //    assertThrows(MeosAggregationError.class, // FIXME MeosTextInputError was thrown
-            //            () -> new TGeomPointInst("not-an-aggregation-input"));
+            //            () -> TGeomPoint.fromText("not-an-aggregation-input"));
             //}
 
             @Test
             @DisplayName("parsing incompatible temporal input: MeosException")
             void incompatibleInput_throwsMeosException() {
                 assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("not-an-aggregation-input"));
+                        () -> TGeomPoint.fromText("not-an-aggregation-input"));
             }
         }
     }
@@ -1046,14 +1046,14 @@ class MeosInternalErrorBranchTest {
             @DisplayName("broken geometry → MeosInternalError (safe substitute for code 7)")
             void safeSubstitute_catchableAsMeosInternalError() {
                 assertThrows(MeosInternalError.class,
-                        () -> new TGeomPointInst("POINT(181.0 91.0@not-a-date"));
+                        () -> TGeomPoint.fromText("POINT(181.0 91.0@not-a-date"));
             }
 
             @Test
             @DisplayName("broken geometry → catchable as MeosException")
             void safeSubstitute_catchableAsMeosException() {
                 assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("POINT(181.0 91.0@not-a-date"));
+                        () -> TGeomPoint.fromText("POINT(181.0 91.0@not-a-date"));
             }
         }
     }
@@ -1185,14 +1185,14 @@ class MeosInternalErrorBranchTest {
             @DisplayName("broken geometry → MeosInternalError (safe substitute for code 8)")
             void safeSubstitute_catchableAsMeosInternalError() {
                 assertThrows(MeosInternalError.class,
-                        () -> new TGeomPointInst("POINT(181.0 91.0@not-a-date"));
+                        () -> TGeomPoint.fromText("POINT(181.0 91.0@not-a-date"));
             }
 
             @Test
             @DisplayName("broken geometry → catchable as MeosException")
             void safeSubstitute_catchableAsMeosException() {
                 assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("POINT(181.0 91.0@not-a-date"));
+                        () -> TGeomPoint.fromText("POINT(181.0 91.0@not-a-date"));
             }
         }
     }

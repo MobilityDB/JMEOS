@@ -29,9 +29,7 @@ import functions.GeneratedFunctions;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
-import types.basic.tfloat.TFloatInst;
-import types.basic.tpoint.tgeom.TGeomPointInst;
-import types.temporal.TInterpolation;
+import types.TGeomPoint;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -287,14 +285,14 @@ class MeosArgumentErrorBranchTest {
             @DisplayName("creating a sequence from no instants and 0 counts: MeosInvalidArgError")
             void sequenceFromNull_throwsMeosInvalidArgError() {
                 assertThrows(MeosInvalidArgError.class,
-                        () -> GeneratedFunctions.tsequence_make(null, 0, true, true, TInterpolation.LINEAR.getValue(), false));
+                        () -> GeneratedFunctions.tsequence_make(null, 0, true, true, GeneratedFunctions.interptype_from_string("linear"), false));
             }
 
             @Test
             @DisplayName("creating a sequence from no instants and 0 counts: MeosException")
             void sequenceFromNull_throwsMeosException() {
                 assertThrows(MeosException.class,
-                        () -> GeneratedFunctions.tsequence_make(null, 0, true, true, TInterpolation.LINEAR.getValue(), false));
+                        () -> GeneratedFunctions.tsequence_make(null, 0, true, true, GeneratedFunctions.interptype_from_string("linear"), false));
             }
         }
     }
@@ -402,17 +400,17 @@ class MeosArgumentErrorBranchTest {
         class NativeTrigger {
 
             @Test
-            @DisplayName("TGeomPointInst(LINESTRING): MeosInvalidArgTypeError")
+            @DisplayName("TGeomPoint.fromText(LINESTRING): MeosInvalidArgTypeError")
             void wrongGeometryType_throwsMeosInvalidArgTypeError() {
                 assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("LINESTRING(0 0, 1 1)@2024-01-01 00:00:00+00"));
+                        () -> TGeomPoint.fromText("LINESTRING(0 0, 1 1)@2024-01-01 00:00:00+00"));
             }
 
             @Test
-            @DisplayName("TGeomPointInst(LINESTRING): MeosException")
+            @DisplayName("TGeomPoint.fromText(LINESTRING): MeosException")
             void wrongGeometryType_throwsMeosException() {
                 assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("LINESTRING(0 0, 1 1)@2024-01-01 00:00:00+00"));
+                        () -> TGeomPoint.fromText("LINESTRING(0 0, 1 1)@2024-01-01 00:00:00+00"));
             }
         }
     }

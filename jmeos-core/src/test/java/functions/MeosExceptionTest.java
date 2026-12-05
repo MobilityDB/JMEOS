@@ -29,7 +29,7 @@ import functions.GeneratedFunctions;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
-import types.basic.tpoint.tgeom.TGeomPointInst;
+import types.TGeomPoint;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -180,27 +180,27 @@ class MeosExceptionTest {
     class NativeTrigger {
 
         @Test
-        @DisplayName("well-formed TGeomPointInst does not throw")
+        @DisplayName("well-formed TGeomPoint.fromText does not throw")
         void validInput_doesNotThrow() {
             assertDoesNotThrow(() -> {
-                TGeomPointInst inst = new TGeomPointInst(
+                TGeomPoint inst = TGeomPoint.fromText(
                         "SRID=4326;POINT(4.3517 50.8503)@2024-06-01 08:00:00+00");
                 assertNotNull(inst);
             });
         }
 
         @Test
-        @DisplayName("TGeomPointInst('not-a-wkt') is catchable as MeosException")
+        @DisplayName("TGeomPoint.fromText('not-a-wkt') is catchable as MeosException")
         void invalidWkt_catchableAtBaseLevel() {
             assertThrows(MeosException.class,
-                    () -> new TGeomPointInst("not-a-wkt"));
+                    () -> TGeomPoint.fromText("not-a-wkt"));
         }
 
         @Test
         @DisplayName("MeosException thrown by MEOS carries a non-null message")
         void meosException_hasNonNullMessage() {
             MeosException ex = assertThrows(MeosException.class,
-                    () -> new TGeomPointInst("not-a-wkt"));
+                    () -> TGeomPoint.fromText("not-a-wkt"));
             assertNotNull(ex.getMessage());
         }
 
@@ -208,7 +208,7 @@ class MeosExceptionTest {
         @DisplayName("MeosException thrown by MEOS carries a non-zero code")
         void meosException_hasNonZeroCode() {
             MeosException ex = assertThrows(MeosException.class,
-                    () -> new TGeomPointInst("not-a-wkt"));
+                    () -> TGeomPoint.fromText("not-a-wkt"));
             assertNotEquals(0, ex.getCode());
         }
     }

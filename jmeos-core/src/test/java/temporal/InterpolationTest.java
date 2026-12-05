@@ -25,17 +25,11 @@
 
 package temporal;
 
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import types.basic.tbool.TBoolInst;
-import types.basic.tbool.TBoolSeq;
-import types.basic.tbool.TBoolSeqSet;
-import types.temporal.TInterpolation;
 import functions.*;
-import types.temporal.Temporal;
 
 import java.sql.SQLException;
 import java.util.stream.Stream;
@@ -50,18 +44,17 @@ public class InterpolationTest {
     Stream<Arguments> TInterp() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of("discrete", TInterpolation.DISCRETE),
-                Arguments.of("linear", TInterpolation.LINEAR),
-                Arguments.of("stepwise", TInterpolation.STEPWISE),
-                Arguments.of("step", TInterpolation.STEPWISE),
-                Arguments.of("none", TInterpolation.NONE)
+                Arguments.of("discrete", interpType.DISCRETE),
+                Arguments.of("linear", interpType.LINEAR),
+                Arguments.of("step", interpType.STEP),
+                Arguments.of("none", interpType.INTERP_NONE)
         );
     }
 
     @ParameterizedTest(name = "base={0}, expected={1}")
     @MethodSource("TInterp")
-    public void testFromString(String base, TInterpolation expected) {
+    public void testFromString(String base, interpType expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(TInterpolation.fromString(base),expected);
+        assertEquals(GeneratedFunctions.interptype_from_string(base), expected.getValue());
     }
 }

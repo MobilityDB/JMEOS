@@ -31,37 +31,30 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.provider.Arguments;
-import org.locationtech.jts.geom.*;
 import org.locationtech.jts.io.ParseException;
-import types.basic.tfloat.TFloat;
-import types.basic.tfloat.TFloatInst;
-import types.basic.tfloat.TFloatSeq;
-import types.basic.tfloat.TFloatSeqSet;
-import types.basic.tint.TInt;
-import types.basic.tint.TIntInst;
-import types.basic.tint.TIntSeq;
-import types.basic.tint.TIntSeqSet;
-import types.basic.tnumber.TNumber;
-import types.basic.tpoint.TPoint;
-import types.basic.tpoint.TPointInst;
-import types.basic.tpoint.tgeom.TGeomPoint;
-import types.basic.tpoint.tgeom.TGeomPointInst;
-import types.basic.tpoint.tgeom.TGeomPointSeq;
-import types.basic.tpoint.tgeom.TGeomPointSeqSet;
-import types.boxes.Box;
-import types.boxes.STBox;
-import types.boxes.TBox;
-import types.collections.number.FloatSpan;
-import types.collections.number.IntSpanSet;
-import types.collections.time.tstzspan;
-import types.collections.time.tstzspanset;
-import types.collections.time.Time;
-import types.collections.time.tstzset;
-import types.temporal.TInterpolation;
-import types.temporal.Temporal;
 import functions.*;
+import types.TGeo;
+import java.time.OffsetDateTime;
+import types.TGeomPoint;
+import types.TGeomPointInst;
+import types.TGeomPointSeq;
+import types.TGeomPointSeqSet;
+import types.Geometry;
+import types.GeomSet;
+import types.GeoSet;
+import types.STBox;
+import types.TFloat;
+import types.TFloatSeq;
+import types.TPoint;
+import types.Temporal;
+import types.TsTzSet;
+import types.TsTzSpan;
+import types.TsTzSpanSet;
+import types.MeosObject;
+import utils.ConversionUtils;
 import utils.TestLogger;
 
 import static java.lang.Math.round;
@@ -78,10 +71,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> fromtemporal() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1.5 1.5)@2019-09-01"), "TGeomPointInst",TInterpolation.NONE, "POINT(1 1)@2019-09-01 00:00:00+00"),
-                Arguments.of(new TGeomPointSeq("{Point(1.5 1.5)@2019-09-01, Point(2.5 2.5)@2019-09-02}"), "TGeomPointSeq",TInterpolation.DISCRETE, "{POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00}"),
-                Arguments.of(new TGeomPointSeq("[Point(1.5 1.5)@2019-09-01, Point(2.5 2.5)@2019-09-02]"), "TGeomPointSeq",TInterpolation.LINEAR, "[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00]"),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1.5 1.5)@2019-09-01, Point(2.5 2.5)@2019-09-02], [Point(1.5 1.5)@2019-09-03, Point(1.5 1.5)@2019-09-05]}"), "TGeomPointSeqSet",TInterpolation.LINEAR, "{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00], [POINT(1 1)@2019-09-03 00:00:00+00, POINT(1 1)@2019-09-05 00:00:00+00]}")
+                Arguments.of(TGeomPoint.fromText("Point(1.5 1.5)@2019-09-01"), "TGeomPointInst","None", "POINT(1 1)@2019-09-01 00:00:00+00"),
+                Arguments.of(TGeomPoint.fromText("{Point(1.5 1.5)@2019-09-01, Point(2.5 2.5)@2019-09-02}"), "TGeomPointSeq","Discrete", "{POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00}"),
+                Arguments.of(TGeomPoint.fromText("[Point(1.5 1.5)@2019-09-01, Point(2.5 2.5)@2019-09-02]"), "TGeomPointSeq","Linear", "[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00]"),
+                Arguments.of(TGeomPoint.fromText("{[Point(1.5 1.5)@2019-09-01, Point(2.5 2.5)@2019-09-02], [Point(1.5 1.5)@2019-09-03, Point(1.5 1.5)@2019-09-05]}"), "TGeomPointSeqSet","Linear", "{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00], [POINT(1 1)@2019-09-03 00:00:00+00, POINT(1 1)@2019-09-05 00:00:00+00]}")
         );
     }
 
@@ -90,9 +83,9 @@ public class TGeomPointTest {
     static Stream<Arguments> from_time() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new tstzset("{2019-09-01, 2019-09-02}"), "TGeomPointSeq", TInterpolation.DISCRETE),
-                Arguments.of(new tstzspan("[2019-09-01, 2019-09-02]"), "TGeomPointSeqSet", TInterpolation.LINEAR),
-                Arguments.of(new tstzspanset("{[2019-09-01, 2019-09-02],[2019-09-03, 2019-09-05]}"), "TGeomPointSeqSet", TInterpolation.LINEAR)
+                Arguments.of(TsTzSet.fromText("{2019-09-01, 2019-09-02}"), "TGeomPointSeq", interpType.DISCRETE),
+                Arguments.of(TsTzSpan.fromText("[2019-09-01, 2019-09-02]"), "TGeomPointSeq", interpType.LINEAR),
+                Arguments.of(TsTzSpanSet.fromText("{[2019-09-01, 2019-09-02],[2019-09-03, 2019-09-05]}"), "TGeomPointSeqSet", interpType.LINEAR)
         );
     }
 
@@ -101,10 +94,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> fromstring() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst",TInterpolation.NONE, "POINT(1 1)@2019-09-01 00:00:00+00"),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq",TInterpolation.DISCRETE, "{POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00}"),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq",TInterpolation.LINEAR, "[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00]"),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02],[Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet",TInterpolation.LINEAR, "{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00], [POINT(1 1)@2019-09-03 00:00:00+00, POINT(1 1)@2019-09-05 00:00:00+00]}")
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst","None", "POINT(1 1)@2019-09-01 00:00:00+00"),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq","Discrete", "{POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00}"),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq","Linear", "[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00]"),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02],[Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet","Linear", "{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00], [POINT(1 1)@2019-09-03 00:00:00+00, POINT(1 1)@2019-09-05 00:00:00+00]}")
         );
     }
 
@@ -112,10 +105,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> bounding() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", new STBox("STBOX XT(((1, 1),(1, 1)),[2019-09-01, 2019-09-01])")    ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", new STBox("STBOX XT(((1, 1),(2, 2)),[2019-09-01, 2019-09-02])")  ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", new STBox("STBOX XT(((1, 1),(2, 2)),[2019-09-01, 2019-09-02])") ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", new STBox("STBOX XT(((1, 1),(2, 2)),[2019-09-01, 2019-09-05])")  )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", STBox.fromText("STBOX XT(((1, 1),(1, 1)),[2019-09-01, 2019-09-01])")    ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", STBox.fromText("STBOX XT(((1, 1),(2, 2)),[2019-09-01, 2019-09-02])")  ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", STBox.fromText("STBOX XT(((1, 1),(2, 2)),[2019-09-01, 2019-09-02])") ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", STBox.fromText("STBOX XT(((1, 1),(2, 2)),[2019-09-01, 2019-09-05])")  )
         );
     }
 
@@ -123,10 +116,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> fromstart() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", "POINT (1 1)"    ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", "POINT (1 1)" ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", "POINT (1 1)" ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", "POINT (1 1)"  )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", "POINT (1 1)"    ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", "POINT (1 1)" ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", "POINT (1 1)" ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", "POINT (1 1)"  )
         );
     }
 
@@ -134,10 +127,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> endstart() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", "POINT (1 1)"    ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", "POINT (2 2)" ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", "POINT (2 2)" ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", "POINT (1 1)"  )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", "POINT (1 1)"    ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", "POINT (2 2)" ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", "POINT (2 2)" ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", "POINT (1 1)"  )
         );
     }
 
@@ -145,10 +138,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> test_time() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", new tstzspanset("{[2019-09-01, 2019-09-01]}") ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", new tstzspanset("{[2019-09-01, 2019-09-01], [2019-09-02, 2019-09-02]}") ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", new tstzspanset("{[2019-09-01, 2019-09-02]}") ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", new tstzspanset("{[2019-09-01, 2019-09-02], [2019-09-03, 2019-09-05]}") )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-01]}") ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-01], [2019-09-02, 2019-09-02]}") ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-02]}") ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-02], [2019-09-03, 2019-09-05]}") )
         );
     }
 
@@ -156,20 +149,20 @@ public class TGeomPointTest {
     private static Stream<Arguments> period() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", new tstzspan("[2019-09-01, 2019-09-01]") ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", new tstzspan("[2019-09-01, 2019-09-02]") ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", new tstzspan("[2019-09-01, 2019-09-02]") ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", new tstzspan("[2019-09-01, 2019-09-05]") )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", TsTzSpan.fromText("[2019-09-01, 2019-09-01]") ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", TsTzSpan.fromText("[2019-09-01, 2019-09-02]") ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", TsTzSpan.fromText("[2019-09-01, 2019-09-02]") ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", TsTzSpan.fromText("[2019-09-01, 2019-09-05]") )
         );
     }
 
     private static Stream<Arguments> num_instant() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", 1 ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", 2 ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", 2 ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", 4 )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", 1 ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", 2 ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", 2 ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", 4 )
         );
     }
 
@@ -177,10 +170,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> start_instant() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of("Point(1 1)@2019-09-01", "TGeomPointInst", new TGeomPointInst("Point(1 1)@2019-09-01") ),
-                Arguments.of("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}", "TGeomPointSeq", new TGeomPointInst("Point(1 1)@2019-09-01") ),
-                Arguments.of("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]", "TGeomPointSeq", new TGeomPointInst("Point(1 1)@2019-09-01") ),
-                Arguments.of("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}", "TGeomPointSeqSet", new TGeomPointInst("Point(1 1)@2019-09-01") )
+                Arguments.of("Point(1 1)@2019-09-01", "TGeomPointInst", TGeomPoint.fromText("Point(1 1)@2019-09-01") ),
+                Arguments.of("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}", "TGeomPointSeq", TGeomPoint.fromText("Point(1 1)@2019-09-01") ),
+                Arguments.of("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]", "TGeomPointSeq", TGeomPoint.fromText("Point(1 1)@2019-09-01") ),
+                Arguments.of("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}", "TGeomPointSeqSet", TGeomPoint.fromText("Point(1 1)@2019-09-01") )
         );
     }
 
@@ -190,10 +183,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> end_instant() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of("Point(1 1)@2019-09-01", "TGeomPointInst", new TGeomPointInst("Point(1 1)@2019-09-01") ),
-                Arguments.of("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}", "TGeomPointSeq", new TGeomPointInst("Point(2 2)@2019-09-02") ),
-                Arguments.of("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]", "TGeomPointSeq", new TGeomPointInst("Point(2 2)@2019-09-02") ),
-                Arguments.of("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}", "TGeomPointSeqSet", new TGeomPointInst("Point(1 1)@2019-09-05") )
+                Arguments.of("Point(1 1)@2019-09-01", "TGeomPointInst", TGeomPoint.fromText("Point(1 1)@2019-09-01") ),
+                Arguments.of("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}", "TGeomPointSeq", TGeomPoint.fromText("Point(2 2)@2019-09-02") ),
+                Arguments.of("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]", "TGeomPointSeq", TGeomPoint.fromText("Point(2 2)@2019-09-02") ),
+                Arguments.of("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}", "TGeomPointSeqSet", TGeomPoint.fromText("Point(1 1)@2019-09-05") )
         );
     }
 
@@ -367,10 +360,10 @@ public class TGeomPointTest {
 
 
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", jsonString1 ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", jsonString2 ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", jsonString3 ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", jsonString4 )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", jsonString1 ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", jsonString2 ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", jsonString3 ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", jsonString4 )
         );
     }
 
@@ -380,10 +373,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> min_instant() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", new TGeomPointInst("Point(1 1)@2019-09-01") ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", new TGeomPointInst("Point(1 1)@2019-09-01") ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", new TGeomPointInst("Point(1 1)@2019-09-01") ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", new TGeomPointInst("Point(1 1)@2019-09-01") )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", TGeomPoint.fromText("Point(1 1)@2019-09-01") ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", TGeomPoint.fromText("Point(1 1)@2019-09-01") ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", TGeomPoint.fromText("Point(1 1)@2019-09-01") ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", TGeomPoint.fromText("Point(1 1)@2019-09-01") )
         );
     }
 
@@ -391,10 +384,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> max_instant() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", new TGeomPointInst("Point(1 1)@2019-09-01") ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", new TGeomPointInst("Point(2 2)@2019-09-02") ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", new TGeomPointInst("Point(2 2)@2019-09-02") ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", new TGeomPointInst("Point(2 2)@2019-09-02") )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", TGeomPoint.fromText("Point(1 1)@2019-09-01") ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq", TGeomPoint.fromText("Point(2 2)@2019-09-02") ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), "TGeomPointSeq", TGeomPoint.fromText("Point(2 2)@2019-09-02") ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", TGeomPoint.fromText("Point(2 2)@2019-09-02") )
         );
     }
 
@@ -402,10 +395,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> instantn() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), 0, new TGeomPointInst("Point(1 1)@2019-09-01") ),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), 1, new TGeomPointInst("Point(2 2)@2019-09-02") ),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), 1, new TGeomPointInst("Point(2 2)@2019-09-02") ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), 2, new TGeomPointInst("Point(1 1)@2019-09-03") )
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), 0, TGeomPoint.fromText("Point(1 1)@2019-09-01") ),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), 1, TGeomPoint.fromText("Point(2 2)@2019-09-02") ),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), 1, TGeomPoint.fromText("Point(2 2)@2019-09-02") ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), 2, TGeomPoint.fromText("Point(1 1)@2019-09-03") )
         );
     }
 
@@ -413,10 +406,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> num_timestamps() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), 1),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), 2),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), 2),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), 4)
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), 1),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), 2),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), 2),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), 4)
         );
     }
 
@@ -425,10 +418,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> start_timestamps() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), LocalDateTime.of(2019, 9, 1, 0, 0,0))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), LocalDateTime.of(2019, 9, 1, 0, 0,0)),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), LocalDateTime.of(2019, 9, 1, 0, 0,0)),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), LocalDateTime.of(2019, 9, 1, 0, 0,0)),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), LocalDateTime.of(2019, 9, 1, 0, 0,0))
         );
     }
 
@@ -436,10 +429,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> end_timestamps() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), LocalDateTime.of(2019, 9, 2, 0, 0,0)),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), LocalDateTime.of(2019, 9, 2, 0, 0,0)),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), LocalDateTime.of(2019, 9, 5, 0, 0,0))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), LocalDateTime.of(2019, 9, 1, 0, 0,0)),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), LocalDateTime.of(2019, 9, 2, 0, 0,0)),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), LocalDateTime.of(2019, 9, 2, 0, 0,0)),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), LocalDateTime.of(2019, 9, 5, 0, 0,0))
         );
     }
 
@@ -448,10 +441,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> hash() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), 1946086145),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), -807053188),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), -807053188)
-//                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), 2878566103l)
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), 1946086145),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), -807053188),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), -807053188)
+//                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), 2878566103l)
         );
     }
 
@@ -459,8 +452,8 @@ public class TGeomPointTest {
     private static Stream<Arguments> lower_inc() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), true),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), true)
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), true),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), true)
         );
     }
 
@@ -469,10 +462,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> length() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), 0),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), 0),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), 1.4142135381698608),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), 1.4142135381698608)
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), 0),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), 0),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), 1.4142135381698608),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), 1.4142135381698608)
         );
     }
 
@@ -480,9 +473,9 @@ public class TGeomPointTest {
     private static Stream<Arguments> cumullength() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), new TFloatInst("0@2019-09-01")),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), new TFloatSeq("[0@2019-09-01, 1.4142135623730951@2019-09-02]")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), new TFloatSeqSet("{[0@2019-09-01, 1.4142135623730951@2019-09-02], [1.4142135623730951@2019-09-03, 1.4142135623730951@2019-09-05]}"))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), TFloat.fromText("0@2019-09-01")),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), TFloat.fromText("[0@2019-09-01, 1.4142135623730951@2019-09-02]")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), TFloat.fromText("{[0@2019-09-01, 1.4142135623730951@2019-09-02], [1.4142135623730951@2019-09-03, 1.4142135623730951@2019-09-05]}"))
         );
     }
 
@@ -490,9 +483,9 @@ public class TGeomPointTest {
     private static Stream<Arguments> speed() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), null),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), new TFloatSeq("[1.8157@2019-09-01, 1.8157@2019-09-02]")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), new TFloatSeqSet("{[1.8157@2019-09-01, 1.8157@2019-09-02],[0@2019-09-03, 0@2019-09-05]}"))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), null),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), TFloat.fromText("[1.8157@2019-09-01, 1.8157@2019-09-02]")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), TFloat.fromText("{[1.8157@2019-09-01, 1.8157@2019-09-02],[0@2019-09-03, 0@2019-09-05]}"))
         );
     }
 
@@ -500,9 +493,9 @@ public class TGeomPointTest {
     private static Stream<Arguments> xy() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), new TFloatInst("1@2019-09-01")),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), new TFloatSeq("[1@2019-09-01, 2@2019-09-02]")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), new TFloatSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), TFloat.fromText("1@2019-09-01")),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), TFloat.fromText("[1@2019-09-01, 2@2019-09-02]")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), TFloat.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"))
         );
     }
 
@@ -510,9 +503,9 @@ public class TGeomPointTest {
     private static Stream<Arguments> xyz() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1 1)@2019-09-01"), new TFloatInst("1@2019-09-01")),
-                Arguments.of(new TGeomPointSeq("[Point(1 1 1)@2019-09-01, Point(2 2 2)@2019-09-02]"), new TFloatSeq("[1@2019-09-01, 2@2019-09-02]")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1 1)@2019-09-01, Point(2 2 2)@2019-09-02], [Point(1 1 1)@2019-09-03, Point(1 1 1)@2019-09-05]}"), new TFloatSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"))
+                Arguments.of(TGeomPoint.fromText("Point(1 1 1)@2019-09-01"), TFloat.fromText("1@2019-09-01")),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1 1)@2019-09-01, Point(2 2 2)@2019-09-02]"), TFloat.fromText("[1@2019-09-01, 2@2019-09-02]")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1 1)@2019-09-01, Point(2 2 2)@2019-09-02], [Point(1 1 1)@2019-09-03, Point(1 1 1)@2019-09-05]}"), TFloat.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"))
         );
     }
 
@@ -520,9 +513,9 @@ public class TGeomPointTest {
     private static Stream<Arguments> hasz() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), false),
-                Arguments.of(new TGeomPointSeq("[Point(1 1 1)@2019-09-01, Point(2 2 2)@2019-09-02]"), true),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1 1)@2019-09-01, Point(2 2 2)@2019-09-02], [Point(1 1 1)@2019-09-03, Point(1 1 1)@2019-09-05]}"), true)
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), false),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1 1)@2019-09-01, Point(2 2 2)@2019-09-02]"), true),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1 1)@2019-09-01, Point(2 2 2)@2019-09-02], [Point(1 1 1)@2019-09-03, Point(1 1 1)@2019-09-05]}"), true)
         );
     }
 
@@ -530,9 +523,9 @@ public class TGeomPointTest {
     private static Stream<Arguments> is_simple() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), true),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), true),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), true)
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), true),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), true),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), true)
         );
     }
 
@@ -540,7 +533,7 @@ public class TGeomPointTest {
     private static Stream<Arguments> angular_difference() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", new TFloatSeqSet("{0@2019-09-01,0@2019-09-02}"))
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", TFloat.fromText("{0@2019-09-01,0@2019-09-02}"))
         );
     }
 
@@ -549,10 +542,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> togeom() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), new TGeomPointInst("Point(1 1)@2019-09-01"))
-                //Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}")),
-                //Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]")),
-                //Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), TGeomPoint.fromText("Point(1 1)@2019-09-01"))
+                //Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}")),
+                //Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]")),
+                //Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"))
         );
     }
 
@@ -560,10 +553,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> to_instant() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), new TGeomPointInst("Point(1 1)@2019-09-01")),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01}"), new TGeomPointInst("Point(1 1)@2019-09-01")),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01]"), new TGeomPointInst("Point(1 1)@2019-09-01")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01]}"), new TGeomPointInst("Point(1 1)@2019-09-01"))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), TGeomPoint.fromText("Point(1 1)@2019-09-01")),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01}"), TGeomPoint.fromText("Point(1 1)@2019-09-01")),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01]"), TGeomPoint.fromText("Point(1 1)@2019-09-01")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01]}"), TGeomPoint.fromText("Point(1 1)@2019-09-01"))
         );
     }
 
@@ -572,10 +565,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> to_sequence() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), TInterpolation.LINEAR, new TGeomPointSeq("[Point(1 1)@2019-09-01]")),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), TInterpolation.DISCRETE, new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}")),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), TInterpolation.LINEAR, new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]}"), TInterpolation.LINEAR, new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), interpType.LINEAR, TGeomPoint.fromText("[Point(1 1)@2019-09-01]")),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), interpType.DISCRETE, TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}")),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), interpType.LINEAR, TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]}"), interpType.LINEAR, TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"))
         );
     }
 
@@ -583,10 +576,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> to_sequenceset() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), TInterpolation.LINEAR, new TGeomPointSeqSet("{[Point(1 1)@2019-09-01]}")),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), TInterpolation.LINEAR, new TGeomPointSeqSet("{[Point(1 1)@2019-09-01], [Point(2 2)@2019-09-02]}")),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), TInterpolation.LINEAR, new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]}")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]}"), TInterpolation.LINEAR, new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]}"))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), interpType.LINEAR, TGeomPoint.fromText("{[Point(1 1)@2019-09-01]}")),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), interpType.LINEAR, TGeomPoint.fromText("{[Point(1 1)@2019-09-01], [Point(2 2)@2019-09-02]}")),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"), interpType.LINEAR, TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]}")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]}"), interpType.LINEAR, TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]}"))
         );
     }
 
@@ -595,10 +588,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> set_interp() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1 1)@2019-09-01"), "TGeomPointInst", TInterpolation.DISCRETE, new TGeomPointSeq("{Point(1 1)@2019-09-01}")),
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"),"TGeomPointSeq", TInterpolation.DISCRETE, new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}")),
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01]"),"TGeomPointSeq", TInterpolation.DISCRETE, new TGeomPointSeq("{Point(1 1)@2019-09-01}")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01],[Point(2 2)@2019-09-03]}"), "TGeomPointSeqSet", TInterpolation.DISCRETE, new TGeomPointSeq("{Point(1 1)@2019-09-01,Point(2 2)@2019-09-03}"))
+                Arguments.of(TGeomPoint.fromText("Point(1 1)@2019-09-01"), "TGeomPointInst", interpType.DISCRETE, TGeomPoint.fromText("{Point(1 1)@2019-09-01}")),
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"),"TGeomPointSeq", interpType.DISCRETE, TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}")),
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01]"),"TGeomPointSeq", interpType.DISCRETE, TGeomPoint.fromText("{Point(1 1)@2019-09-01}")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01],[Point(2 2)@2019-09-03]}"), "TGeomPointSeqSet", interpType.DISCRETE, TGeomPoint.fromText("{Point(1 1)@2019-09-01,Point(2 2)@2019-09-03}"))
         );
     }
 
@@ -606,10 +599,10 @@ public class TGeomPointTest {
     private static Stream<Arguments> round() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointInst("Point(1.123456789 1.123456789)@2019-09-01"), "TGeomPointInst", new TGeomPointInst("Point(1.12 1.12)@2019-09-01")),
-                Arguments.of(new TGeomPointSeq("{Point(1.123456789 1.123456789)@2019-09-01, Point(2.123456789 2.123456789)@2019-09-02}"),"TGeomPointSeq", new TGeomPointSeq("{Point(1.12 1.12)@2019-09-01,Point(2.12 2.12)@2019-09-02}")),
-                Arguments.of(new TGeomPointSeq("[Point(1.123456789 1.123456789)@2019-09-01, Point(2.123456789 2.123456789)@2019-09-02]"),"TGeomPointSeq", new TGeomPointSeq("[Point(1.12 1.12)@2019-09-01,Point(2.12 2.12)@2019-09-02]")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1.123456789 1.123456789)@2019-09-01, Point(2.123456789 2.123456789)@2019-09-02], [Point(1.123456789 1.123456789)@2019-09-03, Point(1.123456789 1.123456789)@2019-09-05]}"), "TGeomPointSeqSet", new TGeomPointSeq("{[Point(1.12 1.12)@2019-09-01,Point(2.12 2.12)@2019-09-02], [Point(1.12 1.12)@2019-09-03,Point(1.12 1.12)@2019-09-05]}"))
+                Arguments.of(TGeomPoint.fromText("Point(1.123456789 1.123456789)@2019-09-01"), "TGeomPointInst", TGeomPoint.fromText("Point(1.12 1.12)@2019-09-01")),
+                Arguments.of(TGeomPoint.fromText("{Point(1.123456789 1.123456789)@2019-09-01, Point(2.123456789 2.123456789)@2019-09-02}"),"TGeomPointSeq", TGeomPoint.fromText("{Point(1.12 1.12)@2019-09-01,Point(2.12 2.12)@2019-09-02}")),
+                Arguments.of(TGeomPoint.fromText("[Point(1.123456789 1.123456789)@2019-09-01, Point(2.123456789 2.123456789)@2019-09-02]"),"TGeomPointSeq", TGeomPoint.fromText("[Point(1.12 1.12)@2019-09-01,Point(2.12 2.12)@2019-09-02]")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1.123456789 1.123456789)@2019-09-01, Point(2.123456789 2.123456789)@2019-09-02], [Point(1.123456789 1.123456789)@2019-09-03, Point(1.123456789 1.123456789)@2019-09-05]}"), "TGeomPointSeqSet", TGeomPoint.fromText("{[Point(1.12 1.12)@2019-09-01,Point(2.12 2.12)@2019-09-02], [Point(1.12 1.12)@2019-09-03,Point(1.12 1.12)@2019-09-05]}"))
         );
     }
 
@@ -617,8 +610,8 @@ public class TGeomPointTest {
     private static Stream<Arguments> insert() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq",new TGeomPointSeq("{Point(1 1)@2019-09-03}"), new TGeomPointSeq("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02, Point(1 1)@2019-09-03}")  ),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", new TGeomPointSeq("[Point(1 1)@2019-09-06]"), new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02],[Point(1 1)@2019-09-03, Point(1 1)@2019-09-06]}"))
+                Arguments.of(TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02}"), "TGeomPointSeq",TGeomPoint.fromText("{Point(1 1)@2019-09-03}"), TGeomPoint.fromText("{Point(1 1)@2019-09-01, Point(2 2)@2019-09-02, Point(1 1)@2019-09-03}")  ),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", TGeomPoint.fromText("[Point(1 1)@2019-09-06]"), TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02],[Point(1 1)@2019-09-03, Point(1 1)@2019-09-06]}"))
         );
     }
 
@@ -627,8 +620,8 @@ public class TGeomPointTest {
     private static Stream<Arguments> append_sequence() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"),"TGeomPointSeq", new TGeomPointSeq("[Point(1 1)@2019-09-03]"), new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03]}")),
-                Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02],[Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", new TGeomPointSeq("[Point(1 1)@2019-09-06]"), new TGeomPointSeqSet("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02],[Point(1 1)@2019-09-03, Point(1 1)@2019-09-05],[Point(1 1)@2019-09-06]}"))
+                Arguments.of(TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]"),"TGeomPointSeq", TGeomPoint.fromText("[Point(1 1)@2019-09-03]"), TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02], [Point(1 1)@2019-09-03]}")),
+                Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02],[Point(1 1)@2019-09-03, Point(1 1)@2019-09-05]}"), "TGeomPointSeqSet", TGeomPoint.fromText("[Point(1 1)@2019-09-06]"), TGeomPoint.fromText("{[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02],[Point(1 1)@2019-09-03, Point(1 1)@2019-09-05],[Point(1 1)@2019-09-06]}"))
         );
     }
 
@@ -657,47 +650,53 @@ public class TGeomPointTest {
 
     @ParameterizedTest(name="source={0}, type={1}, interpolation={2}, expected={3}")
     @MethodSource("fromtemporal")
-    void testFromTemporalConstructor(TGeomPoint source, String type, TInterpolation interpolation, String expected) {
+    void testFromTemporalConstructor(TGeomPoint source, String type, String interpolation, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst") {
-            GeometryFactory factory4326 = new GeometryFactory(new PrecisionModel(PrecisionModel.FLOATING), 4326);
-            Point point = factory4326.createPoint(new Coordinate(1, 1));
-            TGeomPointInst new_tg = (TGeomPointInst) source.from_base_temporal(point, (Temporal)source);
-            assertEquals(new_tg.interpolation(),interpolation);
+            Geometry point = Geometry.fromEWKT("SRID=4326;POINT (1 1)");
+            TGeomPointInst new_tg = (TGeomPointInst) TPoint.fromBaseTemp(point, (Temporal)source);
+            assertEquals(new_tg.interp(),interpolation);
             assertTrue(new_tg instanceof TGeomPointInst);
-            assertEquals(new_tg.interpolation(),interpolation);
+            assertEquals(new_tg.interp(),interpolation);
         } else if (type == "TGeomPointSeq") {
-            GeometryFactory factory4326 = new GeometryFactory(new PrecisionModel(PrecisionModel.FLOATING), 4326);
-            Point point = factory4326.createPoint(new Coordinate(1, 1));
-            TGeomPointSeq new_tg = (TGeomPointSeq) source.from_base_temporal(point, (Temporal)source);
+            Geometry point = Geometry.fromEWKT("SRID=4326;POINT (1 1)");
+            TGeomPointSeq new_tg = (TGeomPointSeq) TPoint.fromBaseTemp(point, (Temporal)source);
             assertTrue(new_tg instanceof TGeomPointSeq);
         } else if (type == "TGeomPointSeqSet"){
-            GeometryFactory factory4326 = new GeometryFactory(new PrecisionModel(PrecisionModel.FLOATING), 4326);
-            Point point = factory4326.createPoint(new Coordinate(1, 1));
-            TGeomPointSeqSet new_tg = (TGeomPointSeqSet) source.from_base_temporal(point, (Temporal)source);
+            Geometry point = Geometry.fromEWKT("SRID=4326;POINT (1 1)");
+            TGeomPointSeqSet new_tg = (TGeomPointSeqSet) TPoint.fromBaseTemp(point, (Temporal)source);
             assertTrue(new_tg instanceof TGeomPointSeqSet);
         }
     }
 
 
 
+    /** The temporal point of a base point over a time value, as the hand {@code from_base_time}. */
+    private static Temporal fromBaseTime(Geometry p, MeosObject base, interpType interpolation) {
+        if (base instanceof TsTzSet) {
+            return TPoint.fromBaseTstzset(p, (TsTzSet) base);
+        } else if (base instanceof TsTzSpan) {
+            return TPoint.fromBaseTstzspan(p, (TsTzSpan) base, interpolation.getValue());
+        } else if (base instanceof TsTzSpanSet) {
+            return TPoint.fromBaseTstzspanset(p, (TsTzSpanSet) base, interpolation.getValue());
+        }
+        throw new UnsupportedOperationException("Operation not supported with type " + base.getClass());
+    }
+
     @ParameterizedTest(name="source={0}, type={1}, interpolation={2}")
     @MethodSource("from_time")
-    void testFromBaseTimeConstructor(Time source, String type, TInterpolation interpolation) {
+    void testFromBaseTimeConstructor(MeosObject source, String type, interpType interpolation) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst") {
-            GeometryFactory factory4326 = new GeometryFactory(new PrecisionModel(PrecisionModel.FLOATING));
-            Point p = factory4326.createPoint(new Coordinate(1, 1));
-            TGeomPointInst tg = (TGeomPointInst) TGeomPoint.from_base_time(p,source,interpolation);
-            assertEquals(tg.interpolation(),interpolation);
+            Geometry p = Geometry.fromEWKT("POINT (1 1)");
+            TGeomPointInst tg = (TGeomPointInst) fromBaseTime(p, source, interpolation);
+            assertEquals(tg.interp(), switch (interpolation) { case INTERP_NONE -> "None"; case DISCRETE -> "Discrete"; case STEP -> "Step"; case LINEAR -> "Linear"; });
         } else if (type == "TGeomPointSeq") {
-            GeometryFactory factory4326 = new GeometryFactory(new PrecisionModel(PrecisionModel.FLOATING));
-            Point p = factory4326.createPoint(new Coordinate(1, 1));
-            TGeomPointSeq tg = (TGeomPointSeq) TGeomPoint.from_base_time(p,source,interpolation);
+            Geometry p = Geometry.fromEWKT("POINT (1 1)");
+            TGeomPointSeq tg = (TGeomPointSeq) fromBaseTime(p, source, interpolation);
         } else if (type == "TGeomPointSeqSet"){
-            GeometryFactory factory4326 = new GeometryFactory(new PrecisionModel(PrecisionModel.FLOATING));
-            Point p = factory4326.createPoint(new Coordinate(1, 1));
-            TGeomPointSeqSet tg = (TGeomPointSeqSet) TGeomPoint.from_base_time(p,source,interpolation);
+            Geometry p = Geometry.fromEWKT("POINT (1 1)");
+            TGeomPointSeqSet tg = (TGeomPointSeqSet) fromBaseTime(p, source, interpolation);
         }
     }
 
@@ -705,46 +704,46 @@ public class TGeomPointTest {
 
     @ParameterizedTest(name="source={0}, type={1}, interpolation={2}, expected={3}")
     @MethodSource("fromstring")
-    void testFromStringConstructor(TGeomPoint source, String type, TInterpolation interpolation, String expected) {
+    void testFromStringConstructor(TGeomPoint source, String type, String interpolation, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst") {
-            TGeomPointInst ti = new TGeomPointInst(expected);
+            TGeomPointInst ti = (TGeomPointInst) TGeomPoint.fromText(expected);
             assertTrue(ti instanceof TGeomPointInst);
-            assertEquals(interpolation, ti.interpolation());
-            assertEquals(ti.to_string(),expected);
+            assertEquals(interpolation, ti.interp());
+            assertEquals(ti.toString(),expected);
         } else if (type == "TGeomPointSeq") {
-            TGeomPointSeq ti = new TGeomPointSeq(expected);
+            TGeomPointSeq ti = (TGeomPointSeq) TGeomPoint.fromText(expected);
             assertTrue(ti instanceof TGeomPointSeq);
-            assertEquals(interpolation, ti.interpolation());
-            assertEquals(ti.to_string(),expected);
+            assertEquals(interpolation, ti.interp());
+            assertEquals(ti.toString(),expected);
         } else if (type == "TGeomPointSeqSet"){
-            TGeomPointSeqSet ti = new TGeomPointSeqSet(expected);
+            TGeomPointSeqSet ti = (TGeomPointSeqSet) TGeomPoint.fromText(expected);
             assertTrue(ti instanceof TGeomPointSeqSet);
-            assertEquals(interpolation, ti.interpolation());
-            assertEquals(ti.to_string(),expected);
+            assertEquals(interpolation, ti.interp());
+            assertEquals(ti.toString(),expected);
         }
     }
 
 
     @ParameterizedTest(name="source={0}, type={1}, interpolation={2}, expected={3}")
     @MethodSource("fromstring")
-    void testCopyConstructor(Temporal source, String type, TInterpolation interpolation, String expected) {
+    void testCopyConstructor(Temporal source, String type, String interpolation, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst") {
             TGeomPointInst ti = (TGeomPointInst) source.copy();
             assertTrue(ti instanceof TGeomPointInst);
-            assertEquals(interpolation, ti.interpolation());
-            assertEquals(ti.to_string(),((TGeomPointInst)source).to_string());
+            assertEquals(interpolation, ti.interp());
+            assertEquals(ti.toString(),((TGeomPointInst)source).toString());
         } else if (type == "TGeomPointSeq") {
             TGeomPointSeq ti = (TGeomPointSeq) source.copy();
             assertTrue(ti instanceof TGeomPointSeq);
-            assertEquals(ti.to_string(),expected);
-            assertEquals(ti.to_string(),((TGeomPointSeq)source).to_string());
+            assertEquals(ti.toString(),expected);
+            assertEquals(ti.toString(),((TGeomPointSeq)source).toString());
         } else if (type == "TGeomPointSeqSet"){
             TGeomPointSeqSet ti = (TGeomPointSeqSet) source.copy();
             assertTrue(ti instanceof TGeomPointSeqSet);
-            assertEquals(ti.to_string(),expected);
-            assertEquals(ti.to_string(),((TGeomPointSeqSet)source).to_string());
+            assertEquals(ti.toString(),expected);
+            assertEquals(ti.toString(),((TGeomPointSeqSet)source).toString());
         }
     }
 
@@ -754,11 +753,11 @@ public class TGeomPointTest {
     void testBounding(TGeomPoint source, String type, STBox expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst") {
-            //assertEquals(source.bounding_box_point().toString(15), expected.toString(15));
+            //assertEquals(source.toStbox().out(15), expected.out(15));
         } else if (type == "TGeomPointSeq") {
-            assertEquals(source.bounding_box_point().toString(15), expected.toString(15));
+            assertEquals(source.toStbox().out(15), expected.out(15));
         } else if (type == "TGeomPointSeqSet"){
-            assertEquals(source.bounding_box_point().toString(15), expected.toString(15));
+            assertEquals(source.toStbox().out(15), expected.out(15));
         }
     }
 
@@ -766,14 +765,14 @@ public class TGeomPointTest {
 
     @ParameterizedTest(name="source={0}, type={1}, interpolation={2}, expected={3}")
     @MethodSource("fromstring")
-    void testInterpolation(Temporal source, String type, TInterpolation interpolation, String expected) {
+    void testInterpolation(Temporal source, String type, String interpolation, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst") {
-            assertEquals(source.interpolation(),interpolation);
+            assertEquals(source.interp(),interpolation);
         } else if (type == "TGeomPointSeq") {
-            assertEquals(source.interpolation(),interpolation);
+            assertEquals(source.interp(),interpolation);
         } else if (type == "TGeomPointSeqSet"){
-            assertEquals(source.interpolation(),interpolation);
+            assertEquals(source.interp(),interpolation);
         }
     }
 
@@ -783,7 +782,7 @@ public class TGeomPointTest {
     @MethodSource("asmfjson")
     void testAsmfjson(Temporal source, String type, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        System.out.println(source.as_mfjson());
+        System.out.println(source.asMFJSON(1, 3, 6, null));
     }
 
 
@@ -791,7 +790,7 @@ public class TGeomPointTest {
     @MethodSource("fromstart")
     void testStartvalue(TGeomPoint source, String type,  String expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.start_value(15).toString(), expected);
+        assertEquals(ConversionUtils.gserialized_to_shapely_point(source.startValue().getInner(), 15).toString(), expected);
     }
 
 
@@ -799,13 +798,13 @@ public class TGeomPointTest {
     @MethodSource("endstart")
     void testEndvalue(TGeomPoint source, String type,  String expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.end_value(15).toString(), expected);
+        assertEquals(ConversionUtils.gserialized_to_shapely_point(source.endValue().getInner(), 15).toString(), expected);
     }
 
 
     @ParameterizedTest(name="source={0}, type={1}, expected={2}")
     @MethodSource("test_time")
-    void testTime(TGeomPoint source, String type,  tstzspanset expected) throws ParseException {
+    void testTime(TGeomPoint source, String type,  TsTzSpanSet expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         assertEquals(((Temporal)source).time().toString(), expected.toString());
     }
@@ -814,24 +813,24 @@ public class TGeomPointTest {
 
     @ParameterizedTest(name="source={0}, type={1}, expected={2}")
     @MethodSource("period")
-    void testtstzspan(TGeomPoint source, String type,  tstzspan expected) throws ParseException {
+    void testtstzspan(TGeomPoint source, String type,  TsTzSpan expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((Temporal)source).period().toString(), expected.toString());
+        assertEquals(((Temporal)source).toTstzspan().toString(), expected.toString());
     }
 
 
     @ParameterizedTest(name="source={0}, type{1}, expected={2}")
     @MethodSource("period")
-    void testTimeSpan(TGeomPoint source, String type,  tstzspan expected) throws ParseException {
+    void testTimeSpan(TGeomPoint source, String type,  TsTzSpan expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((Temporal)source).period().toString(), expected.toString());
+        assertEquals(((Temporal)source).toTstzspan().toString(), expected.toString());
     }
 
     @ParameterizedTest(name="source={0}, type={1}, expected={2}")
     @MethodSource("num_instant")
     void testNumInst(TGeomPoint source, String type,  int expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((Temporal)source).num_instants(), expected);
+        assertEquals(((Temporal)source).numInstants(), expected);
     }
 
 
@@ -840,17 +839,17 @@ public class TGeomPointTest {
     void testStartInstant(String source, String type,  TGeomPoint expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst") {
-            TGeomPointInst tg = new TGeomPointInst(source);
-            TGeomPointInst new_tg = (TGeomPointInst) tg.start_instant();
-            assertEquals(new_tg.to_string(),expected.to_string());
+            TGeomPointInst tg = (TGeomPointInst) TGeomPoint.fromText(source);
+            TGeomPointInst new_tg = (TGeomPointInst) tg.startInstant();
+            assertEquals(new_tg.toString(),expected.toString());
         } else if (type == "TGeomPointSeq") {
-            TGeomPointSeq tg = new TGeomPointSeq(source);
-            TGeomPointInst new_tg = (TGeomPointInst) tg.start_instant();
-            assertEquals(new_tg.to_string(),expected.to_string());
+            TGeomPointSeq tg = (TGeomPointSeq) TGeomPoint.fromText(source);
+            TGeomPointInst new_tg = (TGeomPointInst) tg.startInstant();
+            assertEquals(new_tg.toString(),expected.toString());
         } else if (type == "TGeomPointSeqSet"){
-            TGeomPointSeqSet tg = new TGeomPointSeqSet(source);
-            TGeomPointInst new_tg = (TGeomPointInst) tg.start_instant();
-            assertEquals(new_tg.to_string(),expected.to_string());
+            TGeomPointSeqSet tg = (TGeomPointSeqSet) TGeomPoint.fromText(source);
+            TGeomPointInst new_tg = (TGeomPointInst) tg.startInstant();
+            assertEquals(new_tg.toString(),expected.toString());
         }
     }
 
@@ -861,17 +860,17 @@ public class TGeomPointTest {
     void testEndInstant(String source, String type,  TGeomPoint expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst") {
-            TGeomPointInst tg = new TGeomPointInst(source);
-            TGeomPointInst new_tg = (TGeomPointInst) tg.end_instant();
-            assertEquals(new_tg.to_string(),expected.to_string());
+            TGeomPointInst tg = (TGeomPointInst) TGeomPoint.fromText(source);
+            TGeomPointInst new_tg = (TGeomPointInst) tg.endInstant();
+            assertEquals(new_tg.toString(),expected.toString());
         } else if (type == "TGeomPointSeq") {
-            TGeomPointSeq tg = new TGeomPointSeq(source);
-            TGeomPointInst new_tg = (TGeomPointInst) tg.end_instant();
-            assertEquals(new_tg.to_string(),expected.to_string());
+            TGeomPointSeq tg = (TGeomPointSeq) TGeomPoint.fromText(source);
+            TGeomPointInst new_tg = (TGeomPointInst) tg.endInstant();
+            assertEquals(new_tg.toString(),expected.toString());
         } else if (type == "TGeomPointSeqSet"){
-            TGeomPointSeqSet tg = new TGeomPointSeqSet(source);
-            TGeomPointInst new_tg = (TGeomPointInst) tg.end_instant();
-            assertEquals(new_tg.to_string(),expected.to_string());
+            TGeomPointSeqSet tg = (TGeomPointSeqSet) TGeomPoint.fromText(source);
+            TGeomPointInst new_tg = (TGeomPointInst) tg.endInstant();
+            assertEquals(new_tg.toString(),expected.toString());
         }
     }
 
@@ -880,7 +879,7 @@ public class TGeomPointTest {
     @MethodSource("min_instant")
     void testMinInst(Temporal source, String type,  TGeomPointInst expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TGeomPointInst)source.min_instant()).to_string(), expected.to_string());
+        assertEquals(((TGeomPointInst)source.minInstant()).toString(), expected.toString());
     }
 
 
@@ -889,7 +888,7 @@ public class TGeomPointTest {
     @MethodSource("max_instant")
     void testMaxInst(Temporal source, String type,  TGeomPointInst expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TGeomPointInst)source.max_instant()).to_string(), expected.to_string());
+        assertEquals(((TGeomPointInst)source.maxInstant()).toString(), expected.toString());
     }
 
 
@@ -897,7 +896,7 @@ public class TGeomPointTest {
     @MethodSource("instantn")
     void testInstN(Temporal source, int n,  TGeomPointInst expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TGeomPointInst)source.instant_n(n)).to_string(), expected.to_string());
+        assertEquals(((TGeomPointInst)source.instantN(n + 1)).toString(), expected.toString());
     }
 
 
@@ -905,7 +904,7 @@ public class TGeomPointTest {
     @MethodSource("num_timestamps")
     void testNumTimestamps(Temporal source, int n) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.num_timestamps(), n);
+        assertEquals(source.numTimestamps(), n);
     }
 
 
@@ -913,7 +912,7 @@ public class TGeomPointTest {
     @MethodSource("start_timestamps")
     void testStartTimestamps(Temporal source, LocalDateTime local) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.start_timestamp(), local);
+        assertEquals(source.startTimestamptz(), local.atOffset(ZoneOffset.UTC));
     }
 
 
@@ -921,7 +920,7 @@ public class TGeomPointTest {
     @MethodSource("end_timestamps")
     void testEndTimestamps(Temporal source, LocalDateTime local) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.end_timestamp(), local);
+        assertEquals(source.endTimestamptz(), local.atOffset(ZoneOffset.UTC));
     }
 
 
@@ -937,7 +936,7 @@ public class TGeomPointTest {
     @MethodSource("length")
     void testLength(TGeomPoint source, double hash) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TPoint)source).length(), hash);
+        assertEquals((float) ((TPoint)source).length(true), hash);
     }
 
 
@@ -945,7 +944,7 @@ public class TGeomPointTest {
     @MethodSource("cumullength")
     void testCumulLength(TGeomPoint source, TFloat tfloat) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals((source).cumulative_length().to_string(15), tfloat.to_string(15));
+        assertEquals(source.cumulativeLength(true).out(15), tfloat.out(15));
     }
 
 
@@ -953,8 +952,8 @@ public class TGeomPointTest {
     @MethodSource("xy")
     void testXY(TGeomPoint source, TFloat tfloat) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.x().to_string(15), tfloat.to_string(15));
-        assertEquals(source.y().to_string(15), tfloat.to_string(15));
+        assertEquals(source.getX().out(15), tfloat.out(15));
+        assertEquals(source.getY().out(15), tfloat.out(15));
     }
 
 
@@ -962,9 +961,9 @@ public class TGeomPointTest {
     @MethodSource("xyz")
     void testXYZ(TGeomPoint source, TFloat tfloat) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.x().to_string(15), tfloat.to_string(15));
-        assertEquals(source.y().to_string(15), tfloat.to_string(15));
-        assertEquals(source.z().to_string(15), tfloat.to_string(15));
+        assertEquals(source.getX().out(15), tfloat.out(15));
+        assertEquals(source.getY().out(15), tfloat.out(15));
+        assertEquals(source.getZ().out(15), tfloat.out(15));
     }
 
 
@@ -972,7 +971,7 @@ public class TGeomPointTest {
     @MethodSource("hasz")
     void testHasz(TGeomPoint source, boolean val) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.has_z(), val);
+        assertEquals(source.toStbox().hasZ(), val);
     }
 
 
@@ -980,7 +979,7 @@ public class TGeomPointTest {
     @MethodSource("is_simple")
     void testIsSimple(TGeomPoint source, boolean val) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.is_simple(), val);
+        assertEquals(source.isSimple(), val);
     }
 
 
@@ -988,7 +987,7 @@ public class TGeomPointTest {
     @MethodSource("is_simple")
     void testSRID(TGeomPoint source, boolean val) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.srid(), 0);
+        assertEquals(source.SRID(), 0);
     }
 
 
@@ -998,11 +997,11 @@ public class TGeomPointTest {
     void testAngula(TGeomPoint source, String type, TFloat val) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointSeq"){
-            TFloatSeqSet tf = (TFloatSeqSet) source.angular_difference().to_degrees(true);
-            assertEquals(tf.to_string(15), val.to_string(15));
+            TFloatSeq tf = (TFloatSeq) ((TFloat) source.angularDifference()).degrees(true);
+            assertEquals(tf.out(15), val.out(15));
         } else if (type == "TGeomPointSeqSet") {
-            TFloatSeqSet tf = (TFloatSeqSet) source.angular_difference().to_degrees(true);
-            assertEquals(tf.to_string(15), val.to_string(15));
+            TFloatSeq tf = (TFloatSeq) ((TFloat) source.angularDifference()).degrees(true);
+            assertEquals(tf.out(15), val.out(15));
         }
 
     }
@@ -1012,48 +1011,48 @@ public class TGeomPointTest {
     @MethodSource("to_instant")
     void testToInstant(Temporal source, TGeomPointInst TGeom) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeomPointInst tmp = (TGeomPointInst) source.to_instant();
+        TGeomPointInst tmp = (TGeomPointInst) source.asTinstant();
         assertTrue(tmp instanceof TGeomPointInst);
-        assertEquals(tmp.to_string(),TGeom.to_string());
+        assertEquals(tmp.toString(),TGeom.toString());
     }
 
 
     @ParameterizedTest(name="source={0}, interpolation={1}, TGeom={2}")
     @MethodSource("to_sequence")
-    void testToSequence(Temporal source, TInterpolation interpolation, TGeomPointSeq TGeom) throws ParseException {
+    void testToSequence(Temporal source, interpType interpolation, TGeomPointSeq TGeom) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeomPointSeq tmp = (TGeomPointSeq) source.to_sequence(interpolation);
+        TGeomPointSeq tmp = (TGeomPointSeq) source.asTsequence(interpolation.getValue());
         assertTrue(tmp instanceof TGeomPointSeq);
-        assertEquals(tmp.to_string(),TGeom.to_string());
+        assertEquals(tmp.toString(),TGeom.toString());
     }
 
 
     @ParameterizedTest(name="source={0}, interpolation={1}, TGeom={2}")
     @MethodSource("to_sequenceset")
-    void testToSequenceSet(Temporal source, TInterpolation interpolation, TGeomPointSeqSet TGeom) throws ParseException {
+    void testToSequenceSet(Temporal source, interpType interpolation, TGeomPointSeqSet TGeom) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeomPointSeqSet tmp = (TGeomPointSeqSet) source.to_sequenceset(interpolation);
+        TGeomPointSeqSet tmp = (TGeomPointSeqSet) source.asTsequenceset(interpolation.getValue());
         assertTrue(tmp instanceof TGeomPointSeqSet);
-        assertEquals(tmp.to_string(),TGeom.to_string());
+        assertEquals(tmp.toString(),TGeom.toString());
     }
 
 
     @ParameterizedTest(name="source={0}, type={1}, interpolation={2}, TGeom={3}")
     @MethodSource("set_interp")
-    void testSetInterp(Temporal source, String type, TInterpolation interpolation, TGeomPointSeq TGeom) throws ParseException {
+    void testSetInterp(Temporal source, String type, interpType interpolation, TGeomPointSeq TGeom) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst"){
-            TGeomPointInst tmp = (TGeomPointInst) source.set_interpolation(interpolation);
-            assertTrue(tmp instanceof TGeomPointInst);
-            assertEquals(tmp.to_string(),TGeom.to_string());
-        } else if (type == "TGeomPointSeq") {
-            TGeomPointSeq tmp = (TGeomPointSeq) source.set_interpolation(interpolation);
+            TGeomPointSeq tmp = (TGeomPointSeq) source.setInterp(interpolation.getValue());
             assertTrue(tmp instanceof TGeomPointSeq);
-            assertEquals(tmp.to_string(),TGeom.to_string());
+            assertEquals(tmp.toString(),TGeom.toString());
+        } else if (type == "TGeomPointSeq") {
+            TGeomPointSeq tmp = (TGeomPointSeq) source.setInterp(interpolation.getValue());
+            assertTrue(tmp instanceof TGeomPointSeq);
+            assertEquals(tmp.toString(),TGeom.toString());
         } else if (type == "TGeomPointSeqSet"){
-            TGeomPointSeqSet tmp = (TGeomPointSeqSet) source.set_interpolation(interpolation);
-            assertTrue(tmp instanceof TGeomPointSeqSet);
-            assertEquals(tmp.to_string(),TGeom.to_string());
+            TGeomPointSeq tmp = (TGeomPointSeq) source.setInterp(interpolation.getValue());
+            assertTrue(tmp instanceof TGeomPointSeq);
+            assertEquals(tmp.toString(),TGeom.toString());
         }
 
     }
@@ -1066,13 +1065,13 @@ public class TGeomPointTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TGeomPointInst" ){
             assertTrue(source instanceof TGeomPointInst);
-            assertEquals(source.round(2).to_string(),TGeom.to_string());
+            assertEquals(source.round(2).toString(),TGeom.toString());
         } else if (type == "TGeomPointSeq" ) {
             assertTrue(source instanceof TGeomPointSeq);
-            assertEquals(source.round(2).to_string(),TGeom.to_string());
+            assertEquals(source.round(2).toString(),TGeom.toString());
         } else if (type == "TGeomPointSeqSet" ) {
             assertTrue(source instanceof TGeomPointSeqSet);
-            assertEquals(source.round(2).to_string(),TGeom.to_string());
+            assertEquals(source.round(2).toString(),TGeom.toString());
         }
     }
 
@@ -1082,11 +1081,11 @@ public class TGeomPointTest {
     void testInsert(Temporal source, String type, Temporal add, Temporal expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointSeq"){
-            TGeomPointSeq TGeom = (TGeomPointSeq) source.insert(add);
-            assertEquals(TGeom.to_string(), ((TGeomPointSeq) expected).to_string());
+            TGeomPointSeq TGeom = (TGeomPointSeq) source.insert(add, true);
+            assertEquals(TGeom.toString(), ((TGeomPointSeq) expected).toString());
         } else if (type == "TGeomPointSeqSet") {
-            TGeomPointSeqSet TGeom = (TGeomPointSeqSet) source.insert(add);
-            assertEquals(TGeom.to_string(), ((TGeomPointSeqSet) expected).to_string());
+            TGeomPointSeqSet TGeom = (TGeomPointSeqSet) source.insert(add, true);
+            assertEquals(TGeom.toString(), ((TGeomPointSeqSet) expected).toString());
         }
     }
 
@@ -1097,88 +1096,88 @@ public class TGeomPointTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
 
         if (type == "TGeomPointSeq"){
-            TGeomPointSeq tseq = (TGeomPointSeq) source.append_sequence(tgeoseq);
-            assertEquals(tseq.to_string(), ((TGeomPointSeqSet)expected).to_string() );
+            TGeomPointSeqSet tseq = (TGeomPointSeqSet) source.appendTsequence(tgeoseq, false);
+            assertEquals(tseq.toString(), ((TGeomPointSeqSet)expected).toString() );
 
 
         } else if (type == "TGeomPointSeqSet") {
-            TGeomPointSeqSet tseq = (TGeomPointSeqSet) source.append_sequence(tgeoseq);
-            assertEquals(tseq.to_string(),  ((TGeomPointSeqSet) expected).to_string() );
+            TGeomPointSeqSet tseq = (TGeomPointSeqSet) source.appendTsequence(tgeoseq, false);
+            assertEquals(tseq.toString(),  ((TGeomPointSeqSet) expected).toString() );
         }
 
 
     }
 
+
     @org.junit.jupiter.api.Test
     void testSpaceSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeomPointSeq source = new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
-        java.util.List<Temporal> fragments = source.space_split(2f, null, null, null, false, false);
+        TGeo source = (TGeo) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
+        java.util.List<Temporal> fragments = source.spaceSplit(2, 2, 2, Geometry.in("Point (0 0 0)", -1),
+            false, false);
         assertEquals(2, fragments.size());
         assertEquals("{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 1)@2019-09-02 00:00:00+00)}",
-            ((TPoint) fragments.get(0)).to_string());
+            fragments.get(0).toString());
         assertEquals("{[POINT(2 1)@2019-09-02 00:00:00+00, POINT(3 1)@2019-09-03 00:00:00+00]}",
-            ((TPoint) fragments.get(1)).to_string());
+            fragments.get(1).toString());
     }
-
 
     @org.junit.jupiter.api.Test
     void testSpaceTimeSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeomPointSeq source = new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
-        java.util.List<Temporal> fragments = source.space_time_split(10f, java.time.Duration.ofDays(1),
-            null, null, null, LocalDateTime.of(2019, 9, 1, 0, 0), false, false);
+        TGeo source = (TGeo) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
+        java.util.List<Temporal> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
+            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC), false, false);
         assertEquals(2, fragments.size());
         assertEquals("{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 1)@2019-09-02 00:00:00+00)}",
-            ((TPoint) fragments.get(0)).to_string());
+            fragments.get(0).toString());
         assertEquals("{[POINT(2 1)@2019-09-02 00:00:00+00, POINT(3 1)@2019-09-03 00:00:00+00)}",
-            ((TPoint) fragments.get(1)).to_string());
+            fragments.get(1).toString());
     }
-
 
     @org.junit.jupiter.api.Test
     void testSpaceTimeSplitTimeOrigin() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeomPointSeq source = new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
-        java.util.List<Temporal> fragments = source.space_time_split(10f, java.time.Duration.ofDays(1),
-            null, null, null, LocalDateTime.of(2019, 9, 1, 12, 0), false, false);
+        TGeo source = (TGeo) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
+        java.util.List<Temporal> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
+            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), false, false);
         assertEquals(3, fragments.size());
         assertEquals("{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(1.5 1)@2019-09-01 12:00:00+00)}",
-            ((TPoint) fragments.get(0)).to_string());
+            fragments.get(0).toString());
         assertEquals("{[POINT(1.5 1)@2019-09-01 12:00:00+00, POINT(2.5 1)@2019-09-02 12:00:00+00)}",
-            ((TPoint) fragments.get(1)).to_string());
+            fragments.get(1).toString());
         assertEquals("{[POINT(2.5 1)@2019-09-02 12:00:00+00, POINT(3 1)@2019-09-03 00:00:00+00]}",
-            ((TPoint) fragments.get(2)).to_string());
-        assertEquals(2, source.space_time_split(10f, java.time.Duration.ofDays(1),
-            null, null, null, null, false, false).size());
+            fragments.get(2).toString());
+        assertEquals(2, source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
+            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2000, 1, 3, 0, 0, 0, 0, ZoneOffset.UTC),
+            false, false).size());
     }
-
 
     @org.junit.jupiter.api.Test
     void testValuesStboxesMakeSimple() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeomPointSeq source = new TGeomPointSeq("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]");
-        java.util.List<TPoint> values = source.values(6);
+        TGeomPointSeq source = (TGeomPointSeq) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(2 2)@2019-09-02]");
+        java.util.List<Temporal> values = source.instants();
         assertEquals(2, values.size());
-        assertEquals("POINT(1 1)@2019-09-01 00:00:00+00", values.get(0).to_string());
-        assertEquals("POINT(2 2)@2019-09-02 00:00:00+00", values.get(1).to_string());
+        assertEquals("POINT(1 1)@2019-09-01 00:00:00+00", values.get(0).toString());
+        assertEquals("POINT(2 2)@2019-09-02 00:00:00+00", values.get(1).toString());
         assertEquals(1, source.stboxes().size());
-        java.util.List<TPoint> simple = new TGeomPointSeq("[Point(0 0)@2019-09-01, Point(2 2)@2019-09-02, "
-            + "Point(2 0)@2019-09-03, Point(0 2)@2019-09-04]").make_simple();
+        java.util.List<Temporal> simple = TGeomPoint.fromText("[Point(0 0)@2019-09-01, Point(2 2)@2019-09-02, "
+            + "Point(2 0)@2019-09-03, Point(0 2)@2019-09-04]").makeSimple();
         assertEquals(2, simple.size());
         assertEquals("[POINT(0 0)@2019-09-01 00:00:00+00, POINT(2 2)@2019-09-02 00:00:00+00, "
-            + "POINT(2 0)@2019-09-03 00:00:00+00)", simple.get(0).to_string());
+            + "POINT(2 0)@2019-09-03 00:00:00+00)", simple.get(0).toString());
         assertEquals("[POINT(2 0)@2019-09-03 00:00:00+00, POINT(0 2)@2019-09-04 00:00:00+00]",
-            simple.get(1).to_string());
+            simple.get(1).toString());
     }
 
 
     @org.junit.jupiter.api.Test
     void testValueSet() throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeomPointSeq source = new TGeomPointSeq(
+        TGeomPointSeq source = (TGeomPointSeq) TGeomPoint.fromText(
             "SRID=3812;[Point(1.123456 1)@2019-09-01, Point(2 2)@2019-09-02, Point(1.123456 1)@2019-09-03]");
         assertEquals("SRID=3812;{\"POINT(1.12 1)\", \"POINT(2 2)\"}",
-            GeneratedFunctions.spatialset_as_ewkt(source.value_set(2).get_inner(), 6));
+            ((GeomSet) GeoSet.make(source.values()).round(2)).asEWKT(6));
     }
 }

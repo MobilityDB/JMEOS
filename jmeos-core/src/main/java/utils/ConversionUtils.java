@@ -37,10 +37,6 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 import org.locationtech.jts.io.WKTWriter;
-//import types.temporal.TInstant;
-//import types.temporal.TSequence;
-//import types.temporal.TSequenceSet;
-//import types.temporal.Temporal;
 
 import java.sql.SQLException;
 import java.time.*;
@@ -190,19 +186,6 @@ public class ConversionUtils {
 		return Range.range(GeneratedFunctions.floatspan_lower(span), lower_inc, GeneratedFunctions.floatspan_upper(span), upper_inc);
 	}
 
-
-
-//	public static TInstant asTInstant(Temporal temporal) {
-//			return (TInstant) temporal;
-//		}
-//
-//	public static TSequence asTSequence(Temporal temporal) {
-//			return (TSequence) temporal;
-//		}
-//
-//	public static TSequenceSet asTSequenceSet(Temporal temporal) {
-//			return (TSequenceSet) temporal;
-//		}
 
 
 	public static Pointer geo_to_gserialized(Geometry geom, boolean geodetic){

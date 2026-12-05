@@ -31,10 +31,11 @@ import functions.error_handler;
 import functions.error_handler_fn;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import types.collections.time.Time;
-import types.collections.time.datespan;
-import types.collections.time.dateset;
-import types.collections.time.datespanset;
+import types.DateSet;
+import types.DateSpan;
+import types.DateSpanSet;
+import types.Span;
+import utils.ConversionUtils;
 import utils.TestLogger;
 
 import java.sql.SQLException;
@@ -52,48 +53,53 @@ class DateSetOperationsTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
     }
 
+    /** The MEOS {@code DateADT} of a date, the representation of a date in the generated classes. */
+    private static int date(int year, int month, int day) {
+        return ConversionUtils.date_to_date_adt(LocalDate.of(year, month, day));
+    }
+
     @Test
     void spanIntersectionIsASpan() throws Exception {
-        datespan a = new datespan("[2019-09-01, 2019-09-10]");
-        datespan b = new datespan("[2019-09-05, 2019-09-15]");
-        Time result = a.intersection(b);
-        datespan span = assertInstanceOf(datespan.class, result);
-        assertEquals(LocalDate.of(2019, 9, 5), span.lower());
-        assertEquals(LocalDate.of(2019, 9, 11), span.upper());
+        DateSpan a = DateSpan.fromText("[2019-09-01, 2019-09-10]");
+        DateSpan b = DateSpan.fromText("[2019-09-05, 2019-09-15]");
+        Span result = a.intersection(b);
+        DateSpan span = assertInstanceOf(DateSpan.class, result);
+        assertEquals(date(2019, 9, 5), span.lower());
+        assertEquals(date(2019, 9, 11), span.upper());
     }
 
     @Test
     void setIntersectionIsASet() throws Exception {
-        dateset a = new dateset("{2019-09-01, 2019-09-03, 2019-09-05}");
-        dateset b = new dateset("{2019-09-03, 2019-09-05, 2019-09-07}");
-        dateset result = assertInstanceOf(dateset.class, a.intersection(b));
-        assertEquals(2, result.num_elements());
+        DateSet a = DateSet.fromText("{2019-09-01, 2019-09-03, 2019-09-05}");
+        DateSet b = DateSet.fromText("{2019-09-03, 2019-09-05, 2019-09-07}");
+        DateSet result = assertInstanceOf(DateSet.class, a.intersection(b));
+        assertEquals(2, result.numValues());
     }
 
     @Test
     void setMinusIsASet() throws Exception {
-        dateset a = new dateset("{2019-09-01, 2019-09-03, 2019-09-05}");
-        dateset b = new dateset("{2019-09-03, 2019-09-05, 2019-09-07}");
-        dateset result = assertInstanceOf(dateset.class, a.minus(b));
-        assertEquals(1, result.num_elements());
+        DateSet a = DateSet.fromText("{2019-09-01, 2019-09-03, 2019-09-05}");
+        DateSet b = DateSet.fromText("{2019-09-03, 2019-09-05, 2019-09-07}");
+        DateSet result = assertInstanceOf(DateSet.class, a.minus(b));
+        assertEquals(1, result.numValues());
     }
 
     @Test
     void subtractDateFromSetIsASet() throws Exception {
-        dateset a = new dateset("{2019-09-01, 2019-09-03, 2019-09-05}");
-        dateset result = a.subtract_from(LocalDate.of(2019, 9, 2));
-        assertEquals(1, result.num_elements());
+        DateSet a = DateSet.fromText("{2019-09-01, 2019-09-03, 2019-09-05}");
+        DateSet result = assertInstanceOf(DateSet.class, DateSet.minus(date(2019, 9, 2), a));
+        assertEquals(1, result.numValues());
     }
 
     @Test
     void subtractDateFromSpanIsASpanSet() throws Exception {
-        datespan a = new datespan("[2019-09-01, 2019-09-10]");
-        assertInstanceOf(datespanset.class, a.subtract_from(LocalDate.of(2019, 9, 20)));
+        DateSpan a = DateSpan.fromText("[2019-09-01, 2019-09-10]");
+        assertInstanceOf(DateSpanSet.class, DateSpan.minus(date(2019, 9, 20), a));
     }
 
     @Test
     void subtractDateFromSpanSetIsASpanSet() throws Exception {
-        datespanset a = new datespanset("{[2019-09-01, 2019-09-05], [2019-09-10, 2019-09-15]}");
-        assertInstanceOf(datespanset.class, a.subtract_from(LocalDate.of(2019, 9, 20)));
+        DateSpanSet a = DateSpanSet.fromText("{[2019-09-01, 2019-09-05], [2019-09-10, 2019-09-15]}");
+        assertInstanceOf(DateSpanSet.class, DateSpanSet.minus(date(2019, 9, 20), a));
     }
 }

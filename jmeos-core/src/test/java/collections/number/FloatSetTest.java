@@ -30,7 +30,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import types.collections.number.FloatSet;
+import types.FloatSet;
+import types.Set;
 
 import java.sql.SQLException;
 import java.util.Arrays;
@@ -43,24 +44,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 
 public class FloatSetTest {
-    public FloatSet floatset = new FloatSet("{1, 2, 3}");
-    public float value = 5.0f ;
-    public FloatSet other = new FloatSet("{5, 10}");
-    public FloatSet other2 = new FloatSet("{1, 10}");
+    public FloatSet floatset = FloatSet.fromText("{1, 2, 3}");
+    public double value = 5.0 ;
+    public FloatSet other = FloatSet.fromText("{5, 10}");
+    public FloatSet other2 = FloatSet.fromText("{1, 10}");
 
 
     static Stream<Arguments> FloatSet_sources() throws SQLException {
-//        error_handler_fn error_handler= new error_handler_fn() {
-//            @Override
-//            public String handleError(int code1, int code2, String message) {
-//                return "error "+ message;
-//            }
-//        };
         error_handler_fn errorHandler = new error_handler();
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(5.0f, false ),
-                Arguments.of(new FloatSet("{5, 10}"), false )
+                Arguments.of(5.0, false ),
+                Arguments.of(FloatSet.fromText("{5, 10}"), false )
           );
     }
 
@@ -68,13 +63,13 @@ public class FloatSetTest {
         error_handler_fn errorHandler = new error_handler();
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(5.0f, 2.0f ),
-                Arguments.of(new FloatSet("{5, 10}"), 2.0f )
+                Arguments.of(5.0, 2.0 ),
+                Arguments.of(FloatSet.fromText("{5, 10}"), 2.0 )
         );
     }
 
     public static void assertIntsetEquality(FloatSet floatset, List<Integer> values){
-        assertEquals(floatset.num_elements(),values.size());
+        assertEquals(floatset.numValues(),values.size());
     }
 
     @Test
@@ -91,57 +86,43 @@ public class FloatSetTest {
         StringJoiner joiner = new StringJoiner(", ", "{", "}");
         Arrays.stream(array).map(s -> "\"" + s + "\"").forEach(joiner::add);
         String result = joiner.toString();
-        assertEquals(floatset.toString(15),"{1, 2, 3}");
+        assertEquals(floatset.asText(15),"{1, 2, 3}");
     }
-
-    /*
-    @Test
-    public void testToSpan(){
-        FloatSpan tmp = new FloatSpan("[1, 3]");
-        assertEquals(this.floatset.to_span().toString(15), tmp.toString(15));
-    }
-
-     */
 
     @Test
     public void testNumElements(){
-        assertEquals(3,floatset.num_elements());
+        assertEquals(3,floatset.numValues());
     }
 
     @Test
     public void testStartElements(){
-        assertEquals(1.0f,floatset.start_element());
+        assertEquals(1.0,floatset.startValue());
     }
 
     @Test
     public void testEndElements(){
-        assertEquals(3.0f,floatset.end_element());
+        assertEquals(3.0,floatset.endValue());
     }
 
     @Test
     public void testElementN() throws Exception {
-        System.out.println(floatset.toString(15));
-        System.out.println(floatset.elements());
-//        System.out.println(Objects.requireNonNull(GeneratedFunctions.floatset_value_n(floatset.get_inner(), 2)).getDouble(2*Double.BYTES));
-        assertEquals(2.0f,floatset.element_n(1));
+        System.out.println(floatset.asText(15));
+        System.out.println(floatset.values());
+        assertEquals(2.0,floatset.values().get(1));
     }
-
-//    @Test
-//    public void testHash() throws Exception {
-//        assertEquals(854733477, floatset.hashCode());
-//    }
 
 
     @Test
     public void testIsContainedIn() throws Exception {
-        assertFalse(this.floatset.is_contained_in(other));
+        assertFalse(this.floatset.contained(other));
     }
 
 
     @ParameterizedTest(name = "arg={0}, result={1}")
     @MethodSource("FloatSet_sources")
     public void testContains(Object arg,boolean result) throws Exception {
-        assertEquals(this.floatset.contains(arg),result);
+        boolean answer = arg instanceof Double d ? this.floatset.contains(d) : this.floatset.contains((Set) arg);
+        assertEquals(answer,result);
     }
 
     @Test
@@ -152,65 +133,66 @@ public class FloatSetTest {
     @ParameterizedTest(name = "arg={0}, result={1}")
     @MethodSource("FloatSet_sources")
     public void testIsLeft(Object arg,boolean result) throws Exception {
-        assertTrue(this.floatset.is_left(arg));
+        assertTrue(arg instanceof Double d ? this.floatset.left(d) : this.floatset.left((Set) arg));
     }
 
 
     @ParameterizedTest(name = "arg={0}, result={1}")
     @MethodSource("FloatSet_sources")
     public void testIsOverOrLeft(Object arg,boolean result) throws Exception {
-        assertTrue(this.floatset.is_over_or_left(arg));
+        assertTrue(arg instanceof Double d ? this.floatset.overleft(d) : this.floatset.overleft((Set) arg));
     }
 
     @ParameterizedTest(name = "arg={0}, result={1}")
     @MethodSource("FloatSet_sources")
     public void testIsRight(Object arg,boolean result) throws Exception {
-        assertFalse(this.floatset.is_right(arg));
+        assertFalse(arg instanceof Double d ? this.floatset.right(d) : this.floatset.right((Set) arg));
     }
 
 
     @ParameterizedTest(name = "arg={0}, result={1}")
     @MethodSource("FloatSet_sources")
     public void testIsOverOrRight(Object arg,boolean result) throws Exception {
-        assertFalse(this.floatset.is_over_or_right(arg));
+        assertFalse(arg instanceof Double d ? this.floatset.overright(d) : this.floatset.overright((Set) arg));
     }
 
 
     @ParameterizedTest(name = "arg={0}, result={1}")
     @MethodSource("FloatSet_distances")
-    public void testDistance(Object arg, float result) throws Exception {
-        assertEquals(this.floatset.distance(arg),result);
+    public void testDistance(Object arg, double result) throws Exception {
+        double answer = arg instanceof Double d ? this.floatset.distance(d) : this.floatset.distance((Set) arg);
+        assertEquals(answer,result);
     }
 
     @Test
     public void testIntersection() throws Exception {
-        FloatSet fl = new FloatSet("{1}");
-        FloatSet fs= this.floatset.intersection(this.other2);
-        assertEquals(fs.toString(15),fl.toString(15));
+        FloatSet fl = FloatSet.fromText("{1}");
+        Set fs= this.floatset.intersection(this.other2);
+        assertEquals(fs.out(15),fl.asText(15));
     }
 
     @Test
     public void testUnion() throws Exception {
-        FloatSet fl = new FloatSet("{1, 2, 3, 10}");
+        FloatSet fl = FloatSet.fromText("{1, 2, 3, 10}");
         FloatSet fu= (FloatSet) this.floatset.union(this.other2);
-        assertEquals(fl.toString(15), fu.toString(15));
+        assertEquals(fl.asText(15), fu.asText(15));
     }
 
     @Test
     public void testMinus() throws Exception {
-        FloatSet fl = new FloatSet("{2, 3}");
+        FloatSet fl = FloatSet.fromText("{2, 3}");
         FloatSet fs= (FloatSet) this.floatset.minus(this.other2);
-        assertEquals(fs.toString(15),fl.toString(15));
+        assertEquals(fs.asText(15),fl.asText(15));
     }
 
     @Test
     public void testComparisons() throws Exception {
         assertFalse(floatset.eq(other));
-        assertTrue(floatset.notEquals(other));
-        assertTrue(floatset.lessThan(other));
-        assertTrue(floatset.lessThanOrEqual(other));
-        assertFalse(floatset.greaterThan(other));
-        assertFalse(floatset.greaterThanOrEqual(other));
+        assertTrue(floatset.ne(other));
+        assertTrue(floatset.lt(other));
+        assertTrue(floatset.le(other));
+        assertFalse(floatset.gt(other));
+        assertFalse(floatset.ge(other));
     }
 
 }

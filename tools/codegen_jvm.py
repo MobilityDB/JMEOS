@@ -719,7 +719,7 @@ def _single_pointer(t):
 
 
 # The byte size of each scalar C type a catalog struct field takes, as
-# ObjectLayerGenerator#structSize sizes them for the 64-bit targets the bindings ship for.
+# ObjectClassGenerator#structSize sizes them for the 64-bit targets the bindings ship for.
 SCALAR_BYTES = {'bool': 1, 'char': 1, 'int8': 1, 'int8_t': 1, 'uint8': 1, 'uint8_t': 1,
                 'short': 2, 'int16': 2, 'int16_t': 2, 'uint16': 2, 'uint16_t': 2,
                 'int': 4, 'int32': 4, 'int32_t': 4, 'uint32': 4, 'uint32_t': 4, 'float': 4,

@@ -267,28 +267,9 @@
                         </configuration>
                     </execution>
 
-                    <!-- Generate the OO accessor surface (types.temporal.generated.GeneratedTemporal)
-                         from the same MEOS object model, alongside the low-level facade. -->
-                    <execution>
-                        <id>generate-oo-layer</id>
-                        <phase>generate-sources</phase>
-                        <goals>
-                            <goal>java</goal>
-                        </goals>
-                        <configuration>
-                            <mainClass>ObjectLayerGenerator</mainClass>
-                            <additionalClasspathElements>
-                                <additionalClasspathElement>${project.basedir}/../codegen/target/classes</additionalClasspathElement>
-                            </additionalClasspathElements>
-                            <arguments>
-                                <argument>${project.basedir}/../codegen/input/meos-idl.json</argument>
-                                <argument>${project.build.directory}/generated-sources/jmeos/types/temporal/generated/GeneratedTemporal.java</argument>
-                            </arguments>
-                        </configuration>
-                    </execution>
 
-                    <!-- Generate a class, with its readers, writers and toString, for every class of
-                         the MEOS object model the hand layer under src/main/java/types has none for. -->
+                    <!-- Generate the type layer: a class for every class of the MEOS object model,
+                         with its readers, writers, toString, methods, operators and aggregates. -->
                     <execution>
                         <id>generate-object-classes</id>
                         <phase>generate-sources</phase>
@@ -302,8 +283,7 @@
                             </additionalClasspathElements>
                             <arguments>
                                 <argument>${project.basedir}/../codegen/input/meos-idl.json</argument>
-                                <argument>${project.build.directory}/generated-sources/jmeos/types/generated</argument>
-                                <argument>${project.basedir}/src/main/java/types</argument>
+                                <argument>${project.build.directory}/generated-sources/jmeos/types</argument>
                             </arguments>
                         </configuration>
                     </execution>
