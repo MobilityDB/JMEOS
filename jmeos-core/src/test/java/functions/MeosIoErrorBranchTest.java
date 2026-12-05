@@ -29,7 +29,7 @@ import functions.GeneratedFunctions;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
-import types.basic.tpoint.tgeom.TGeomPointInst;
+import types.TGeomPoint;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -199,17 +199,17 @@ class MeosIoErrorBranchTest {
         class NativeTrigger {
 
             @Test
-            @DisplayName("TGeomPointInst('not-a-wkt') catchable as MeosIoError (parent)")
+            @DisplayName("TGeomPoint.fromText('not-a-wkt') catchable as MeosIoError (parent)")
             void invalidWkt_catchableAsMeosIoError() {
                 assertThrows(MeosIoError.class,
-                        () -> new TGeomPointInst("not-a-wkt"));
+                        () -> TGeomPoint.fromText("not-a-wkt"));
             }
 
             @Test
-            @DisplayName("TGeomPointInst('not-a-wkt') catchable as MeosException")
+            @DisplayName("TGeomPoint.fromText('not-a-wkt') catchable as MeosException")
             void invalidWkt_catchableAsMeosException() {
                 assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("not-a-wkt"));
+                        () -> TGeomPoint.fromText("not-a-wkt"));
             }
         }
     }
@@ -625,24 +625,24 @@ class MeosIoErrorBranchTest {
         class NativeTrigger {
 
             @Test
-            @DisplayName("TGeomPointInst('not-a-wkt'): MeosTextInputError (code 22)")
+            @DisplayName("TGeomPoint.fromText('not-a-wkt'): MeosTextInputError (code 22)")
             void invalidWkt_throwsMeosTextInputError() {
                 assertThrows(MeosTextInputError.class,
-                        () -> new TGeomPointInst("not-a-wkt"));
+                        () -> TGeomPoint.fromText("not-a-wkt"));
             }
 
             @Test
-            @DisplayName("TGeomPointInst('not-a-wkt') catchable as MeosIoError")
+            @DisplayName("TGeomPoint.fromText('not-a-wkt') catchable as MeosIoError")
             void invalidWkt_catchableAsMeosIoError() {
                 assertThrows(MeosIoError.class,
-                        () -> new TGeomPointInst("not-a-wkt"));
+                        () -> TGeomPoint.fromText("not-a-wkt"));
             }
 
             @Test
-            @DisplayName("TGeomPointInst('not-a-wkt') catchable as MeosException")
+            @DisplayName("TGeomPoint.fromText('not-a-wkt') catchable as MeosException")
             void invalidWkt_catchableAsMeosException() {
                 assertThrows(MeosException.class,
-                        () -> new TGeomPointInst("not-a-wkt"));
+                        () -> TGeomPoint.fromText("not-a-wkt"));
             }
         }
     }

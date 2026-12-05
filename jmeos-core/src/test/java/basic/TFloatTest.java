@@ -24,35 +24,34 @@
  *****************************************************************************/
 
 package basic;
-
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.sql.SQLException;
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.stream.Stream;
+
 import org.junit.jupiter.params.provider.Arguments;
-import types.basic.tfloat.TFloat;
-import types.basic.tfloat.TFloatInst;
-import types.basic.tfloat.TFloatSeq;
-import types.basic.tfloat.TFloatSeqSet;
-import types.basic.tint.TInt;
-import types.basic.tint.TIntInst;
-import types.basic.tint.TIntSeq;
-import types.basic.tint.TIntSeqSet;
+import types.FloatSpan;
+import types.IntSpanSet;
+import types.MeosObject;
+import types.Set;
+import types.Span;
+import types.SpanSet;
+import types.TBox;
+import types.TFloat;
+import types.TFloatInst;
+import types.TFloatSeq;
+import types.TFloatSeqSet;
+import types.TInt;
+import types.TNumber;
+import types.Temporal;
+import types.TsTzSet;
+import types.TsTzSpan;
+import types.TsTzSpanSet;
 import functions.*;
-import types.basic.tnumber.TNumber;
-import types.boxes.Box;
-import types.boxes.TBox;
-import types.collections.number.FloatSpan;
-import types.collections.number.IntSpanSet;
-import types.collections.time.tstzspan;
-import types.collections.time.tstzspanset;
-import types.collections.time.Time;
-import types.collections.time.tstzset;
-import types.temporal.TInterpolation;
-import types.temporal.Temporal;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -63,12 +62,38 @@ public class TFloatTest {
 
     static error_handler_fn errorHandler = new error_handler();
 
+    private static OffsetDateTime utc(int year, int month, int day) {
+        return OffsetDateTime.of(year, month, day, 0, 0, 0, 0, ZoneOffset.UTC);
+    }
+
+    /** The name MEOS gives the interpolation "interp", as temporal_interp writes it. */
+    private static String interpName(interpType interp) {
+        switch (interp) {
+            case INTERP_NONE: return "None";
+            case DISCRETE: return "Discrete";
+            case STEP: return "Step";
+            default: return "Linear";
+        }
+    }
+
+    /** The temporal float of value "value" on the time frame of "base", a set, span or span set of timestamps. */
+    private static Temporal fromBaseTime(double value, MeosObject base, interpType interpolation) {
+        if (base instanceof TsTzSet) {
+            return TFloatSeq.fromBaseTstzset(value, (Set) base);
+        } else if (base instanceof TsTzSpan) {
+            return TFloatSeq.fromBaseTstzspan(value, (Span) base, interpolation.getValue());
+        } else if (base instanceof TsTzSpanSet) {
+            return TFloatSeqSet.fromBaseTstzspanset(value, (SpanSet) base, interpolation.getValue());
+        }
+        throw new UnsupportedOperationException("Operation not supported with type " + base.getClass());
+    }
+
     private static Stream<Arguments> frombasetemporal() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TFloatInst", TInterpolation.NONE),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TFloatSeq", TInterpolation.LINEAR),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TFloatSeqSet", TInterpolation.LINEAR)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TFloatInst", interpType.INTERP_NONE),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TFloatSeq", interpType.LINEAR),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TFloatSeqSet", interpType.LINEAR)
         );
     }
 
@@ -76,18 +101,18 @@ public class TFloatTest {
     private static Stream<Arguments> frombasetime() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new tstzset("{2019-09-01, 2019-09-02}"), "TFloatSeq", TInterpolation.DISCRETE),
-                Arguments.of(new tstzspan("[2019-09-01, 2019-09-02]"), "TFloatSeqSet", TInterpolation.LINEAR),
-                Arguments.of(new tstzspanset("{[2019-09-01, 2019-09-02],[2019-09-03, 2019-09-05]}"), "TFloatSeq", TInterpolation.LINEAR)
+                Arguments.of(TsTzSet.fromText("{2019-09-01, 2019-09-02}"), "TFloatSeq", interpType.DISCRETE),
+                Arguments.of(TsTzSpan.fromText("[2019-09-01, 2019-09-02]"), "TFloatSeq", interpType.LINEAR),
+                Arguments.of(TsTzSpanSet.fromText("{[2019-09-01, 2019-09-02],[2019-09-03, 2019-09-05]}"), "TFloatSeqSet", interpType.LINEAR)
         );
     }
 
 
     private static Stream<Arguments> fromstring() {
         return Stream.of(
-                Arguments.of("1.5@2019-09-01", "TFloatInst", TInterpolation.NONE, "1.5@2019-09-01 00:00:00+00"),
-                Arguments.of("[1.5@2019-09-01, 2.5@2019-09-02]", "TFloatSeq", TInterpolation.LINEAR, "[1.5@2019-09-01 00:00:00+00, 2.5@2019-09-02 00:00:00+00]"),
-                Arguments.of("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}", "TFloatSeqSet", TInterpolation.LINEAR, "{[1.5@2019-09-01 00:00:00+00, 2.5@2019-09-02 00:00:00+00], [1.5@2019-09-03 00:00:00+00, 1.5@2019-09-05 00:00:00+00]}")
+                Arguments.of("1.5@2019-09-01", "TFloatInst", interpType.INTERP_NONE, "1.5@2019-09-01 00:00:00+00"),
+                Arguments.of("[1.5@2019-09-01, 2.5@2019-09-02]", "TFloatSeq", interpType.LINEAR, "[1.5@2019-09-01 00:00:00+00, 2.5@2019-09-02 00:00:00+00]"),
+                Arguments.of("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}", "TFloatSeqSet", interpType.LINEAR, "{[1.5@2019-09-01 00:00:00+00, 2.5@2019-09-02 00:00:00+00], [1.5@2019-09-03 00:00:00+00, 1.5@2019-09-05 00:00:00+00]}")
         );
     }
 
@@ -96,19 +121,19 @@ public class TFloatTest {
     private static Stream<Arguments> fromcopy() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst"),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq"),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet")
-                //Arguments.of(new TFloatSeqSet("Interp=Step;{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]"), "TFloatInst")
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst"),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq"),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet")
+                //Arguments.of(TFloat.fromText("Interp=Step;{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]"), "TFloatInst")
         );
     }
 
     private static Stream<Arguments> totint() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", "1@2019-09-01 00:00:00+00")
-                //Arguments.of(new TFloatSeq("{1.5@2019-09-01, 2.5@2019-09-02}"), "TFloatSeq", "[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00]"),
-                //Arguments.of(new TFloatSeqSet("Interp=Step;{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", "{[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00], [1@2019-09-03 00:00:00+00, 1@2019-09-05 00:00:00+00]}")
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", "1@2019-09-01 00:00:00+00")
+                //Arguments.of(TFloat.fromText("{1.5@2019-09-01, 2.5@2019-09-02}"), "TFloatSeq", "[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00]"),
+                //Arguments.of(TFloat.fromText("Interp=Step;{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", "{[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00], [1@2019-09-03 00:00:00+00, 1@2019-09-05 00:00:00+00]}")
         );
     }
 
@@ -117,9 +142,9 @@ public class TFloatTest {
     private static Stream<Arguments> bounding() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new TBox("TBOXFLOAT XT([1.5,1.5],[2019-09-01, 2019-09-01])")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", new TBox("TBOXFLOAT XT([1.5,2.5],[2019-09-01, 2019-09-02])")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new TBox("TBOXFLOAT XT([1.5,2.5],[2019-09-01, 2019-09-05])"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", TBox.fromText("TBOXFLOAT XT([1.5,1.5],[2019-09-01, 2019-09-01])")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TBox.fromText("TBOXFLOAT XT([1.5,2.5],[2019-09-01, 2019-09-02])")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TBox.fromText("TBOXFLOAT XT([1.5,2.5],[2019-09-01, 2019-09-05])"))
         );
     }
 
@@ -128,9 +153,9 @@ public class TFloatTest {
     private static Stream<Arguments> interp() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", TInterpolation.NONE),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TInterpolation.LINEAR),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TInterpolation.LINEAR)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", interpType.INTERP_NONE),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", interpType.LINEAR),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", interpType.LINEAR)
         );
     }
 
@@ -138,9 +163,9 @@ public class TFloatTest {
     private static Stream<Arguments> value_span() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new FloatSpan(1.5f, 1.5f, true, true)),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", new FloatSpan(1.5f, 2.5f, true, true)),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new FloatSpan(1.5f, 2.5f, true, true))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", FloatSpan.make(1.5f, 1.5f, true, true)),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", FloatSpan.make(1.5f, 2.5f, true, true)),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", FloatSpan.make(1.5f, 2.5f, true, true))
         );
     }
 
@@ -148,9 +173,9 @@ public class TFloatTest {
     private static Stream<Arguments> value_spans() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new IntSpanSet("{[1,1]}")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new IntSpanSet("{[1,2]}")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new IntSpanSet("{[1,2]}"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", IntSpanSet.fromText("{[1,1]}")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", IntSpanSet.fromText("{[1,2]}")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", IntSpanSet.fromText("{[1,2]}"))
         );
     }
 
@@ -158,9 +183,9 @@ public class TFloatTest {
     private static Stream<Arguments> start_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1.5f),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 1.5f),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f)
         );
     }
 
@@ -168,9 +193,9 @@ public class TFloatTest {
     private static Stream<Arguments> end_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1.5f),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 2.5f),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 1.5f),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 2.5f),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f)
         );
     }
 
@@ -178,9 +203,9 @@ public class TFloatTest {
     private static Stream<Arguments> min_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1.5f),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 1.5f),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f)
         );
     }
 
@@ -188,9 +213,9 @@ public class TFloatTest {
     private static Stream<Arguments> max_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TIntInst", 1.5f),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TIntSeq", 2.5f),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TIntSeqSet", 2.5f)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TIntInst", 1.5f),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TIntSeq", 2.5f),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TIntSeqSet", 2.5f)
         );
     }
 
@@ -198,9 +223,9 @@ public class TFloatTest {
     private static Stream<Arguments> time() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new tstzspanset("{[2019-09-01, 2019-09-01]}")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", new tstzspanset("{[2019-09-01, 2019-09-02]}")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new tstzspanset("{[2019-09-01, 2019-09-02], [2019-09-03, 2019-09-05]}"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-01]}")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-02]}")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-02], [2019-09-03, 2019-09-05]}"))
         );
     }
 
@@ -208,18 +233,18 @@ public class TFloatTest {
     private static Stream<Arguments> period() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new tstzspan("[2019-09-01, 2019-09-01]")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", new tstzspan("[2019-09-01, 2019-09-02]")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new tstzspan("[2019-09-01, 2019-09-05]"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", TsTzSpan.fromText("[2019-09-01, 2019-09-01]")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TsTzSpan.fromText("[2019-09-01, 2019-09-02]")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TsTzSpan.fromText("[2019-09-01, 2019-09-05]"))
         );
     }
 
     private static Stream<Arguments> num_instant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq",2),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 4)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 1),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq",2),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 4)
         );
     }
 
@@ -228,9 +253,9 @@ public class TFloatTest {
     private static Stream<Arguments> start_instant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TIntInst", new TFloatInst("1.5@2019-09-01")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TIntSeq",new TFloatInst("1.5@2019-09-01")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TIntSeqSet", new TFloatInst("1.5@2019-09-01"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TIntInst", TFloat.fromText("1.5@2019-09-01")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TIntSeq",TFloat.fromText("1.5@2019-09-01")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TIntSeqSet", TFloat.fromText("1.5@2019-09-01"))
         );
     }
 
@@ -239,9 +264,9 @@ public class TFloatTest {
     private static Stream<Arguments> end_instant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new TFloatInst("1.5@2019-09-01")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq",new TFloatInst("2.5@2019-09-02")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new TFloatInst("1.5@2019-09-05"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", TFloat.fromText("1.5@2019-09-01")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq",TFloat.fromText("2.5@2019-09-02")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TFloat.fromText("1.5@2019-09-05"))
         );
     }
 
@@ -249,9 +274,9 @@ public class TFloatTest {
     private static Stream<Arguments> max_instant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new TFloatInst("1.5@2019-09-01")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq",new TFloatInst("2.5@2019-09-02")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new TFloatInst("2.5@2019-09-02"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", TFloat.fromText("1.5@2019-09-01")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq",TFloat.fromText("2.5@2019-09-02")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TFloat.fromText("2.5@2019-09-02"))
         );
     }
 
@@ -259,9 +284,9 @@ public class TFloatTest {
     private static Stream<Arguments> instant_n() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), 0, new TFloatInst("1.5@2019-09-01")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), 1,new TFloatInst("2.5@2019-09-02")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 2, new TFloatInst("1.5@2019-09-03"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), 0, TFloat.fromText("1.5@2019-09-01")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), 1,TFloat.fromText("2.5@2019-09-02")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 2, TFloat.fromText("1.5@2019-09-03"))
         );
     }
 
@@ -270,9 +295,9 @@ public class TFloatTest {
     private static Stream<Arguments> num_timestamps() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), 1, new TIntInst("1@2019-09-01")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), 2,new TIntInst("2@2019-09-02")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 4, new TIntInst("1@2019-09-03"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), 1, TInt.fromText("1@2019-09-01")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), 2,TInt.fromText("2@2019-09-02")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 4, TInt.fromText("1@2019-09-03"))
         );
     }
 
@@ -281,9 +306,9 @@ public class TFloatTest {
     private static Stream<Arguments> start_timestamps() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), 1, LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), 2, LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 4, LocalDateTime.of(2019, 9, 1, 0, 0,0))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), 1, utc(2019, 9, 1)),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), 2, utc(2019, 9, 1)),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 4, utc(2019, 9, 1))
         );
     }
 
@@ -291,9 +316,9 @@ public class TFloatTest {
     private static Stream<Arguments> end_timestamps() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), 1, LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), 2, LocalDateTime.of(2019, 9, 2, 0, 0,0)),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 4, LocalDateTime.of(2019, 9, 5, 0, 0,0))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), 1, utc(2019, 9, 1)),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), 2, utc(2019, 9, 2)),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 4, utc(2019, 9, 5))
         );
     }
 
@@ -301,9 +326,9 @@ public class TFloatTest {
     private static Stream<Arguments> hash() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), 1307112109, LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), -1130512577, LocalDateTime.of(2019, 9, 2, 0, 0,0))
-//                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 4247071962l, LocalDateTime.of(2019, 9, 5, 0, 0,0))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), 1307112109, utc(2019, 9, 1)),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), -1130512577, utc(2019, 9, 2))
+//                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), 4247071962l, utc(2019, 9, 5))
         );
     }
 
@@ -311,9 +336,9 @@ public class TFloatTest {
     private static Stream<Arguments> toinstant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new TFloatInst("1.5@2019-09-01")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01]"), "TFloatSeq", new TFloatInst("1.5@2019-09-01")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01]}"), "TFloatSeqSet", new TFloatInst("1.5@2019-09-01"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", TFloat.fromText("1.5@2019-09-01")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01]"), "TFloatSeq", TFloat.fromText("1.5@2019-09-01")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01]}"), "TFloatSeqSet", TFloat.fromText("1.5@2019-09-01"))
         );
     }
 
@@ -321,9 +346,9 @@ public class TFloatTest {
     private static Stream<Arguments> tosequence() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", TInterpolation.LINEAR, new TFloatSeq("[1.5@2019-09-01]")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TInterpolation.LINEAR, new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02]}"), "TFloatSeqSet", TInterpolation.LINEAR, new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", interpType.LINEAR, TFloat.fromText("[1.5@2019-09-01]")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", interpType.LINEAR, TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02]}"), "TFloatSeqSet", interpType.LINEAR, TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"))
         );
     }
 
@@ -331,9 +356,9 @@ public class TFloatTest {
     private static Stream<Arguments> tosequenceset() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", TInterpolation.LINEAR, new TFloatSeqSet("{[1.5@2019-09-01]}")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TInterpolation.LINEAR, new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02]}")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02]}"), "TFloatSeqSet", TInterpolation.LINEAR, new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02]}"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", interpType.LINEAR, TFloat.fromText("{[1.5@2019-09-01]}")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", interpType.LINEAR, TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02]}")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02]}"), "TFloatSeqSet", interpType.LINEAR, TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02]}"))
         );
     }
 
@@ -341,9 +366,9 @@ public class TFloatTest {
     private static Stream<Arguments> insert() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                //Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new TFloatSeq("{1.5@2019-09-03}"), new TFloatSeq("{1.5@2019-09-01, 1.5@2019-09-03}"))
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", new TFloatSeq("[1.5@2019-09-03]"), new TFloatSeqSet("[1.5@2019-09-01, 2.5@2019-09-02, 1.5@2019-09-03]")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TIntSeqSet", new TFloatSeq("[1.5@2019-09-06]"), new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05],[1.5@2019-09-06]}"))
+                //Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", TFloat.fromText("{1.5@2019-09-03}"), TFloat.fromText("{1.5@2019-09-01, 1.5@2019-09-03}"))
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TFloat.fromText("[1.5@2019-09-03]"), TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02, 1.5@2019-09-03]")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TIntSeqSet", TFloat.fromText("[1.5@2019-09-06]"), TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05],[1.5@2019-09-06]}"))
         );
     }
 
@@ -351,9 +376,9 @@ public class TFloatTest {
     private static Stream<Arguments> update() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new TFloatInst("2.5@2019-09-01"), new TFloatInst("2.5@2019-09-01")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", new TFloatInst("2.5@2019-09-01"), new TFloatSeqSet("{[2.5@2019-09-01], (1.5@2019-09-01, 2.5@2019-09-02]}")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new TFloatInst("2.5@2019-09-01"), new TFloatSeqSet("{[2.5@2019-09-01], (1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", TFloat.fromText("2.5@2019-09-01"), TFloat.fromText("2.5@2019-09-01")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TFloat.fromText("2.5@2019-09-01"), TFloat.fromText("{[2.5@2019-09-01], (1.5@2019-09-01, 2.5@2019-09-02]}")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TFloat.fromText("2.5@2019-09-01"), TFloat.fromText("{[2.5@2019-09-01], (1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"))
         );
     }
 
@@ -361,8 +386,8 @@ public class TFloatTest {
     private static Stream<Arguments> append_sequence() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", new TFloatSeq("[1.5@2019-09-03]"), new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02], [1.5@2019-09-03]}")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new TFloatSeq("[1.5@2019-09-06]"), new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05],[1.5@2019-09-06]}"))
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TFloat.fromText("[1.5@2019-09-03]"), TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02], [1.5@2019-09-03]}")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TFloat.fromText("[1.5@2019-09-06]"), TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05],[1.5@2019-09-06]}"))
         );
     }
 
@@ -370,9 +395,9 @@ public class TFloatTest {
     private static Stream<Arguments> abs() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", new TFloatInst("2.5@2019-09-01"), new TFloatInst("2.5@2019-09-01")),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", new TFloatInst("2.5@2019-09-01"), new TFloatSeqSet("{[2.5@2019-09-01], (1.5@2019-09-01, 2.5@2019-09-02]}")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new TFloatInst("2.5@2019-09-01"), new TFloatSeqSet("{[2.5@2019-09-01], (1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"))
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", TFloat.fromText("2.5@2019-09-01"), TFloat.fromText("2.5@2019-09-01")),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TFloat.fromText("2.5@2019-09-01"), TFloat.fromText("{[2.5@2019-09-01], (1.5@2019-09-01, 2.5@2019-09-02]}")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TFloat.fromText("2.5@2019-09-01"), TFloat.fromText("{[2.5@2019-09-01], (1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"))
         );
     }
 
@@ -380,8 +405,8 @@ public class TFloatTest {
     private static Stream<Arguments> delta_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", new TFloatSeq("Interp=Step;[1@2019-09-01, 1@2019-09-02)")),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", new TFloatSeqSet("Interp=Step;{[1@2019-09-01, 1@2019-09-02),[0@2019-09-03, 0@2019-09-05)}"))
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", TFloat.fromText("Interp=Step;[1@2019-09-01, 1@2019-09-02)")),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", TFloat.fromText("Interp=Step;{[1@2019-09-01, 1@2019-09-02),[0@2019-09-03, 0@2019-09-05)}"))
         );
     }
 
@@ -392,12 +417,12 @@ public class TFloatTest {
     private static Stream<Arguments> aEqual() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1.5f, true ),
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 2.5f, false ),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f, false ),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 2.5f, false ),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f, false),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 2.5f, false)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 1.5f, true ),
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 2.5f, false ),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f, false ),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 2.5f, false ),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f, false),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 2.5f, false)
         );
     }
 
@@ -406,12 +431,12 @@ public class TFloatTest {
     private static Stream<Arguments> eEqual() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1.5f, true ),
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 2.5f, false ),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f, true ),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 2.5f, true ),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f, true),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 2.5f, true)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 1.5f, true ),
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 2.5f, false ),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f, true ),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 2.5f, true ),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f, true),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 2.5f, true)
         );
     }
 
@@ -420,12 +445,12 @@ public class TFloatTest {
     private static Stream<Arguments> eGreaterThan() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 1.5f, false ),
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TFloatInst", 2.5f, true ),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f, false ),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 2.5f, false ),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f, false),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 2.5f, false)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 1.5f, false ),
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TFloatInst", 2.5f, true ),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 1.5f, false ),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]"), "TFloatSeq", 2.5f, false ),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 1.5f, false),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 2.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TFloatSeqSet", 2.5f, false)
         );
     }
 
@@ -450,18 +475,18 @@ public class TFloatTest {
 
     @ParameterizedTest(name="source={0}, type={1}, interpolation={2}")
     @MethodSource("frombasetime")
-    void testFromBaseTimeConstructor(Time source, String type, TInterpolation interpolation) {
+    void testFromBaseTimeConstructor(MeosObject source, String type, interpType interpolation) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TFloatSeq") {
-            TFloatSeq ti = (TFloatSeq) TFloat.from_base_time(1.5f, source, interpolation);
+            Temporal ti = fromBaseTime(1.5f, source, interpolation);
             assertTrue(ti instanceof TFloatSeq);
-            System.out.println(ti.to_string(15));
-            assertEquals(interpolation, ti.interpolation());
+            System.out.println(((TFloat) ti).asText(15));
+            assertEquals(interpName(interpolation), ti.interp());
         } else if (type == "TFloatSeqSet") {
-            TFloatSeqSet ti = (TFloatSeqSet)TFloat.from_base_time(1.5f, source, interpolation);
+            Temporal ti = fromBaseTime(1.5f, source, interpolation);
             assertTrue(ti instanceof TFloatSeqSet);
-            System.out.println(ti.to_string(15));
-            assertEquals(interpolation, ti.interpolation());
+            System.out.println(((TFloat) ti).asText(15));
+            assertEquals(interpName(interpolation), ti.interp());
         }
     }
 
@@ -469,25 +494,22 @@ public class TFloatTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, interpolation={2}")
     @MethodSource("frombasetemporal")
-    void testFromBaseTemporalConstructor(Temporal source, String type, TInterpolation interpolation) {
-        //GeneratedFunctions.meos_initialize_timezone("UTC");
+    void testFromBaseTemporalConstructor(Temporal source, String type, interpType interpolation) {
+        GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TFloatInst"){
-            TFloatInst ti = new TFloatInst();
-            TFloatInst new_ti = (TFloatInst) ti.from_base_temporal(1.5f,source,interpolation);
+            Temporal new_ti = TFloat.fromBaseTemp(1.5f,source);
             assertTrue(new_ti instanceof TFloatInst);
-            assertEquals(new_ti.interpolation(), interpolation);
+            assertEquals(new_ti.interp(), interpName(interpolation));
         }
         else if (type == "TFloatSeq") {
-            TFloatSeq ti = new TFloatSeq();
-            TFloatSeq new_ti = (TFloatSeq) ti.from_base_temporal(1.5f,source,interpolation);
+            Temporal new_ti = TFloat.fromBaseTemp(1.5f,source);
             assertTrue(new_ti instanceof TFloatSeq);
-            assertEquals(new_ti.interpolation(), interpolation);
+            assertEquals(new_ti.interp(), interpName(interpolation));
 
         } else if (type == "TFloatSeqSet") {
-            TFloatSeqSet ti = new TFloatSeqSet();
-            TFloatSeqSet new_ti = (TFloatSeqSet) ti.from_base_temporal(1.5f,source,interpolation);
+            Temporal new_ti = TFloat.fromBaseTemp(1.5f,source);
             assertTrue(new_ti instanceof TFloatSeqSet);
-            assertEquals(new_ti.interpolation(), interpolation);
+            assertEquals(new_ti.interp(), interpName(interpolation));
         }
     }
 
@@ -496,28 +518,27 @@ public class TFloatTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, interpolation={2}, expected={3}")
     @MethodSource("fromstring")
-    void testStringConstructor(String source, String type, TInterpolation interpolation, String expected) {
+    void testStringConstructor(String source, String type, interpType interpolation, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TFloatInst"){
-            TFloatInst tinst = new TFloatInst(source);
+            TFloat tinst = TFloat.fromText(source);
             assertTrue(tinst instanceof TFloatInst);
-            assertEquals(tinst.interpolation(), interpolation);
-            assertEquals(tinst.to_string(15),expected);
+            assertEquals(tinst.interp(), interpName(interpolation));
+            assertEquals(tinst.asText(15),expected);
         }
         else if (type == "TFloatSeq") {
-            TFloatSeq tinst = new TFloatSeq(source);
+            TFloat tinst = TFloat.fromText(source);
             assertTrue(tinst instanceof TFloatSeq);
-            assertEquals(tinst.interpolation(), interpolation);
-            assertEquals(tinst.to_string(15),expected);
+            assertEquals(tinst.interp(), interpName(interpolation));
+            assertEquals(tinst.asText(15),expected);
 
         } else if (type == "TFloatSeqSet") {
-            TFloatSeqSet tinst = new TFloatSeqSet(source);
+            TFloat tinst = TFloat.fromText(source);
             assertTrue(tinst instanceof TFloatSeqSet);
-            assertEquals(tinst.interpolation(), interpolation);
-            assertEquals(tinst.to_string(15),expected);
+            assertEquals(tinst.interp(), interpName(interpolation));
+            assertEquals(tinst.asText(15),expected);
         }
     }
-
 
 
 
@@ -527,15 +548,15 @@ public class TFloatTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TFloatInst"){
             TFloatInst tb = (TFloatInst)source.copy();
-            assertEquals(tb.to_string(15),(((TFloatInst) source).to_string(15)));
+            assertEquals(tb.asText(15),(((TFloatInst) source).asText(15)));
         }
         else if (type == "TFloatSeq") {
             TFloatSeq tb = (TFloatSeq) source.copy();
-            assertEquals(tb.to_string(15),(((TFloatSeq) source).to_string(15)));
+            assertEquals(tb.asText(15),(((TFloatSeq) source).asText(15)));
 
         } else if (type == "TFloatSeqSet") {
             TFloatSeqSet tb = (TFloatSeqSet) source.copy();
-            assertEquals(tb.to_string(15),(((TFloatSeqSet) source).to_string(15)));
+            assertEquals(tb.asText(15),(((TFloatSeqSet) source).asText(15)));
         }
     }
 
@@ -543,19 +564,19 @@ public class TFloatTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, interpolation={2}, expected={3}")
     @MethodSource("fromstring")
-    void testString(String source, String type, TInterpolation interpolation, String expected) {
+    void testString(String source, String type, interpType interpolation, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TFloatInst"){
-            TFloatInst tinst = new TFloatInst(source);
-            assertEquals(tinst.to_string(15),expected);
+            TFloat tinst = TFloat.fromText(source);
+            assertEquals(tinst.asText(15),expected);
         }
         else if (type == "TFloatSeq") {
-            TFloatSeq tinst = new TFloatSeq(source);
-            assertEquals(tinst.to_string(15),expected);
+            TFloat tinst = TFloat.fromText(source);
+            assertEquals(tinst.asText(15),expected);
 
         } else if (type == "TFloatSeqSet") {
-            TFloatSeqSet tinst = new TFloatSeqSet(source);
-            assertEquals(tinst.to_string(15),expected);
+            TFloat tinst = TFloat.fromText(source);
+            assertEquals(tinst.asText(15),expected);
         }
     }
 
@@ -565,64 +586,60 @@ public class TFloatTest {
     void testToTInt(TFloat source, String type, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TFloatInst"){
-            TInt tinst = ((TFloatInst) source).to_tint();
-            assertEquals(tinst.to_string(),expected);
+            Temporal tinst = source.toTint();
+            assertEquals(tinst.toString(),expected);
         }
         else if (type == "TFloatSeq") {
-            TInt tinst = ((TFloatSeq) source).to_tint();
+            Temporal tinst = source.toTint();
             System.out.println("here");
-            assertEquals(tinst.to_string(),expected);
+            assertEquals(tinst.toString(),expected);
 
         } else if (type == "TFloatSeqSet") {
-            TInt tinst = ((TFloatSeqSet) source).to_tint();
+            Temporal tinst = source.toTint();
             System.out.println("here");
-            assertEquals(tinst.to_string(),expected);
+            assertEquals(tinst.toString(),expected);
         }
     }
-
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("bounding")
-    void testBoundingBox(Temporal source, String type, Box expected) {
+    void testBoundingBox(Temporal source, String type, TBox expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.bounding_box().toString(),expected.to_period().toString());
+        assertEquals(source.toTstzspan().toString(),expected.toTstzspan().toString());
     }
-
-
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("interp")
-    void testInterpolation(Temporal source, String type, TInterpolation expected) {
+    void testInterpolation(Temporal source, String type, interpType expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.interpolation(),expected);
+        assertEquals(source.interp(),interpName(expected));
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("value_span")
-    void testValueSpan(TFloat source, String type, FloatSpan expected) {
+    void testValueSpan(TFloat source, String type, Span expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.value_span().toString(15),expected.toString(15));
+        assertEquals(source.toSpan().out(15),expected.out(15));
     }
 
-    /*
+/*
     @ParameterizedTest(name ="Test values span ")
     @MethodSource("value_spans")
     void testValuesSpan(TInt source, String type, IntSpanSet expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.value_spans().toString(),expected.toString());
+        assertEquals(source.valuespans().toString(),expected.toString());
     }
-
-     */
+ */
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("start_value")
     void testStart_value(TFloat source, String type, float expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.start_value(),expected);
+        assertEquals(source.startValue(),expected);
     }
 
 
@@ -630,7 +647,7 @@ public class TFloatTest {
     @MethodSource("end_value")
     void testEnd_value(TFloat source, String type, float expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.end_value(),expected);
+        assertEquals(source.endValue(),expected);
     }
 
 
@@ -638,7 +655,7 @@ public class TFloatTest {
     @MethodSource("min_value")
     void testMin_value(TFloat source, String type, float expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.min_value(),expected);
+        assertEquals(source.minValue(),expected);
     }
 
 
@@ -646,13 +663,13 @@ public class TFloatTest {
     @MethodSource("max_value")
     void testMax_value(TFloat source, String type, float expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.max_value(),expected);
+        assertEquals(source.maxValue(),expected);
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("time")
-    void testTime(Temporal source, String type, tstzspanset expected) {
+    void testTime(Temporal source, String type, TsTzSpanSet expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         assertEquals(source.time().toString(),expected.toString());
     }
@@ -661,17 +678,17 @@ public class TFloatTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("period")
-    void testtstzspan(Temporal source, String type, tstzspan expected) {
+    void testtstzspan(Temporal source, String type, TsTzSpan expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.period().toString(),expected.toString());
+        assertEquals(source.toTstzspan().toString(),expected.toString());
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("period")
-    void testTimespan(Temporal source, String type, tstzspan expected) {
+    void testTimespan(Temporal source, String type, TsTzSpan expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.timespan().toString(),expected.toString());
+        assertEquals(source.toTstzspan().toString(),expected.toString());
     }
 
 
@@ -679,7 +696,7 @@ public class TFloatTest {
     @MethodSource("num_instant")
     void testNumInstant(Temporal source, String type, int expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.num_instants(),expected);
+        assertEquals(source.numInstants(),expected);
     }
 
 
@@ -687,7 +704,7 @@ public class TFloatTest {
     @MethodSource("start_instant")
     void testStartInstant(Temporal source, String type, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloatInst)source.start_instant()).to_string(15),((TFloatInst)expected.start_instant()).to_string(15));
+        assertEquals(((TFloatInst)source.startInstant()).asText(15),((TFloatInst)expected.startInstant()).asText(15));
     }
 
 
@@ -695,7 +712,7 @@ public class TFloatTest {
     @MethodSource("end_instant")
     void testEndInstant(Temporal source, String type, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloatInst)source.end_instant()).to_string(15),((TFloatInst)expected.end_instant()).to_string(15));
+        assertEquals(((TFloatInst)source.endInstant()).asText(15),((TFloatInst)expected.endInstant()).asText(15));
     }
 
 
@@ -704,7 +721,7 @@ public class TFloatTest {
     @MethodSource("start_instant")
     void testMinInstant(Temporal source, String type, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloatInst)source.min_instant()).to_string(15),((TFloatInst)expected.min_instant()).to_string(15));
+        assertEquals(((TFloatInst)source.minInstant()).asText(15),((TFloatInst)expected.minInstant()).asText(15));
     }
 
 
@@ -712,7 +729,7 @@ public class TFloatTest {
     @MethodSource("max_instant")
     void testMaxInstant(Temporal source, String type, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloatInst)source.max_instant()).to_string(15),((TFloatInst)expected.max_instant()).to_string(15));
+        assertEquals(((TFloatInst)source.maxInstant()).asText(15),((TFloatInst)expected.maxInstant()).asText(15));
     }
 
 
@@ -721,7 +738,7 @@ public class TFloatTest {
     @MethodSource("instant_n")
     void testInstant_n(Temporal source, int n, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloatInst)source.instant_n(n)).to_string(15),((TFloatInst)expected).to_string(15));
+        assertEquals(((TFloatInst)source.instantN(n + 1)).asText(15),((TFloatInst)expected).asText(15));
     }
 
 
@@ -729,31 +746,31 @@ public class TFloatTest {
     @MethodSource("num_timestamps")
     void testNumTimestamps(Temporal source, int n, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.num_timestamps(),n);
+        assertEquals(source.numTimestamps(),n);
     }
 
 
     @ParameterizedTest(name ="source={0}, n={1}, expected={2}")
     @MethodSource("start_timestamps")
-    void testStartTimestamps(Temporal source, int n, LocalDateTime expected) {
+    void testStartTimestamps(Temporal source, int n, OffsetDateTime expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.start_timestamp(),expected);
+        assertEquals(source.startTimestamptz(),expected);
     }
 
 
     @ParameterizedTest(name ="source={0}, n={1}, expected={2}")
     @MethodSource("end_timestamps")
-    void testEndTimestamps(Temporal source, int n, LocalDateTime expected) {
+    void testEndTimestamps(Temporal source, int n, OffsetDateTime expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.end_timestamp(),expected);
+        assertEquals(source.endTimestamptz(),expected);
     }
 
 
     @ParameterizedTest(name ="source={0}, n={1}, expected={2}")
     @MethodSource("hash")
-    void testHash(Temporal source, long n, LocalDateTime expected) {
+    void testHash(Temporal source, long n, OffsetDateTime expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.hash(),n);
+        assertEquals((long) source.hash(),n);
     }
 
 
@@ -761,50 +778,48 @@ public class TFloatTest {
     @MethodSource("toinstant")
     void testToinstant(Temporal source, String type, TFloatInst expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TFloatInst tmp = (TFloatInst) source.to_instant();
+        Temporal tmp = source.asTinstant();
         assertTrue(tmp instanceof TFloatInst);
-        assertEquals(tmp.to_string(15),expected.to_string(15));
-
+        assertEquals(((TFloat) tmp).asText(15),expected.asText(15));
     }
 
 
 
     @ParameterizedTest(name ="source={0}, type={1}, interp={2}, expected={3}")
     @MethodSource("tosequence")
-    void testTosequence(Temporal source, String type, TInterpolation interp, TFloatSeq expected) {
+    void testTosequence(Temporal source, String type, interpType interp, TFloatSeq expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TFloatSeq tmp = (TFloatSeq) source.to_sequence(interp);
+        Temporal tmp = source.asTsequence(interp.getValue());
         assertTrue(tmp instanceof TFloatSeq);
-        assertEquals(tmp.to_string(15),expected.to_string(15));
-
+        assertEquals(((TFloat) tmp).asText(15),expected.asText(15));
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, interp={2}, expected={3}")
     @MethodSource("tosequenceset")
-    void testTosequenceset(Temporal source, String type, TInterpolation interp, TFloatSeqSet expected) {
+    void testTosequenceset(Temporal source, String type, interpType interp, TFloatSeqSet expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TFloatSeqSet tmp = (TFloatSeqSet) source.to_sequenceset(interp);
+        Temporal tmp = source.asTsequenceset(interp.getValue());
         assertTrue(tmp instanceof TFloatSeqSet);
-        assertEquals(interp, tmp.interpolation());
-        assertEquals(tmp.to_string(15),expected.to_string(15));
+        assertEquals(interpName(interp), tmp.interp());
+        assertEquals(((TFloat) tmp).asText(15),expected.asText(15));
     }
 
 
 
     @ParameterizedTest(name ="source={0}, type={1}, tseq={2}, expected={3}")
     @MethodSource("insert")
-    void testInsert(Temporal source, String type, TFloatSeq tseq, Temporal expected) {
+    void testInsert(Temporal source, String type, Temporal tseq, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TFloatInst"){
-            TFloatInst tmp = (TFloatInst) source.insert(tseq);
-            assertEquals(tmp.to_string(15), ((TFloatSeq)expected).to_string(15));
+            Temporal tmp = source.insert(tseq, true);
+            assertEquals(((TFloat) tmp).asText(15), ((TFloat)expected).asText(15));
         } else if (type == "TFloatSeq") {
-            TFloatSeq tmp = (TFloatSeq) source.insert(tseq);
-            assertEquals(tmp.to_string(15), ((TFloatSeqSet)expected).to_string(15));
+            Temporal tmp = source.insert(tseq, true);
+            assertEquals(((TFloat) tmp).asText(15), ((TFloat)expected).asText(15));
         } else if (type == "TFloatSeqSet") {
-            TFloatSeqSet tmp = (TFloatSeqSet) source.insert(tseq);
-            assertEquals(tmp.to_string(15), ((TFloatSeqSet)expected).to_string(15));
+            Temporal tmp = source.insert(tseq, true);
+            assertEquals(((TFloat) tmp).asText(15), ((TFloat)expected).asText(15));
         }
     }
 
@@ -816,69 +831,63 @@ public class TFloatTest {
     void testUpdate(Temporal source, String type, TFloatInst tseq, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TFloatInst"){
-            TFloatInst tmp = (TFloatInst) source.update(tseq);
-            assertEquals(tmp.to_string(15), ((TFloatInst)expected).to_string(15));
+            Temporal tmp = source.update(tseq, true);
+            assertEquals(((TFloat) tmp).asText(15), ((TFloat)expected).asText(15));
         } else if (type == "TFloatSeq") {
-            TFloatSeq tmp = (TFloatSeq) source.update(tseq);
-            assertEquals(tmp.to_string(15), ((TFloatSeqSet)expected).to_string(15));
+            Temporal tmp = source.update(tseq, true);
+            assertEquals(((TFloat) tmp).asText(15), ((TFloat)expected).asText(15));
         } else if (type == "TFloatSeqSet") {
-            TFloatSeqSet tmp = (TFloatSeqSet) source.update(tseq);
-            assertEquals(tmp.to_string(15), ((TFloatSeqSet)expected).to_string(15));
+            Temporal tmp = source.update(tseq, true);
+            assertEquals(((TFloat) tmp).asText(15), ((TFloat)expected).asText(15));
         }
     }
-
 
     @ParameterizedTest(name ="source={0}, type={1}, tseq={2}, expected={3}")
     @MethodSource("append_sequence")
     void testAppendSequence(Temporal source, String type, TFloatSeq tseq, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TFloatSeq") {
-            TFloatSeq tmp = (TFloatSeq) source.append_sequence(tseq);
-            assertEquals(tmp.to_string(15), ((TFloatSeqSet)expected).to_string(15));
+            Temporal tmp = source.appendTsequence(tseq, false);
+            assertEquals(((TFloat) tmp).asText(15), ((TFloat)expected).asText(15));
         } else if (type == "TFloatSeqSet") {
-            TFloatSeqSet tmp = (TFloatSeqSet) source.append_sequence(tseq);
-            assertEquals(tmp.to_string(15), ((TFloatSeqSet)expected).to_string(15));
+            Temporal tmp = source.appendTsequence(tseq, false);
+            assertEquals(((TFloat) tmp).asText(15), ((TFloat)expected).asText(15));
         }
     }
-
-
-
-
 
     @ParameterizedTest(name ="source={0}, type={1}, tseq={2}, expected={3}")
     @MethodSource("abs")
     void testAbs(Temporal source, String type, TFloatInst tseq, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TFloatInst"){
-            TNumber tmp = ((TNumber) source).abs();
-            assertEquals(((TFloatInst)tmp).to_string(15), ((TFloatInst)source).to_string(15));
+            Temporal tmp = ((TNumber) source).abs();
+            assertEquals(((TFloatInst)tmp).asText(15), ((TFloatInst)source).asText(15));
         } else if (type == "TFloatSeq") {
-            TNumber tmp = ((TNumber) source).abs();
-            assertEquals(((TFloatSeq)tmp).to_string(15), ((TFloatSeq)source).to_string(15));
+            Temporal tmp = ((TNumber) source).abs();
+            assertEquals(((TFloatSeq)tmp).asText(15), ((TFloatSeq)source).asText(15));
         } else if (type == "TFloatSeqSet") {
-            TNumber tmp = ((TNumber) source).abs();
-            assertEquals(((TFloatSeqSet)tmp).to_string(15), ((TFloatSeqSet)source).to_string(15));
+            Temporal tmp = ((TNumber) source).abs();
+            assertEquals(((TFloatSeqSet)tmp).asText(15), ((TFloatSeqSet)source).asText(15));
         }
     }
 
-    /*
+/*
     @ParameterizedTest(name ="Test delta value method")
     @MethodSource("delta_value")
     void testDeltaValue(Temporal source, String type, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TFloatInst"){
-            TNumber tmp = ((TNumber) source).delta_value();
-            assertEquals(((TFloatInst)tmp).tostring(15), ((TFloatInst)expected).tostring(15));
+            Temporal tmp = ((TNumber) source).deltaValue();
+            assertEquals(((TFloat)tmp).asText(15), ((TFloat)expected).asText(15));
         } else if (type == "TFloatSeq") {
-            TNumber tmp = ((TNumber) source).delta_value();
-            assertEquals(((TFloatSeq)tmp).tostring(15), ((TFloatSeq)expected).tostring(15));
+            Temporal tmp = ((TNumber) source).deltaValue();
+            assertEquals(((TFloat)tmp).asText(15), ((TFloat)expected).asText(15));
         } else if (type == "TFloatSeqSet") {
-            TNumber tmp = ((TNumber) source).delta_value();
-            assertEquals(((TFloatSeqSet)tmp).tostring(15), ((TFloatSeqSet)expected).tostring(15));
+            Temporal tmp = ((TNumber) source).deltaValue();
+            assertEquals(((TFloat)tmp).asText(15), ((TFloat)expected).asText(15));
         }
     }
-
-     */
+ */
 
 
 
@@ -886,9 +895,9 @@ public class TFloatTest {
     @MethodSource("aEqual")
     void testAlwaysEqual(Temporal source, String type, float arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloat)source).aEqual(arg),expected);
-        assertEquals(((TFloat)source).never_not_equal(arg),expected);
-        assertEquals(((TFloat)source).eNotEqual(arg),! expected);
+        assertEquals(((TFloat)source).aEqual(arg) > 0,expected);
+        assertEquals(!(((TFloat)source).eNotEqual(arg) > 0),expected);
+        assertEquals(((TFloat)source).eNotEqual(arg) > 0,! expected);
     }
 
 
@@ -898,9 +907,9 @@ public class TFloatTest {
     @MethodSource("eEqual")
     void testEverEqual(Temporal source, String type, float arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloat)source).eEqual(arg),expected);
-        assertEquals(((TFloat)source).aNotEqual(arg),!expected);
-        assertEquals(((TFloat)source).never_equal(arg),! expected);
+        assertEquals(((TFloat)source).eEqual(arg) > 0,expected);
+        assertEquals(((TFloat)source).aNotEqual(arg) > 0,!expected);
+        assertEquals(!(((TFloat)source).eEqual(arg) > 0),! expected);
     }
 
 
@@ -908,16 +917,16 @@ public class TFloatTest {
     @MethodSource("eGreaterThan")
     void testEverGreater(Temporal source, String type, float arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TFloat)source).aLessThan(arg),expected);
-        assertEquals(((TFloat)source).never_greater_or_equal(arg),expected);
-        assertEquals(((TFloat)source).eGreaterEqual(arg),! expected);
+        assertEquals(((TFloat)source).aLessThan(arg) > 0,expected);
+        assertEquals(!(((TFloat)source).eGreaterEqual(arg) > 0),expected);
+        assertEquals(((TFloat)source).eGreaterEqual(arg) > 0,! expected);
     }
 
 
     @org.junit.jupiter.api.Test
     void testValueSet() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals("{1.5, 2.5}", GeneratedFunctions.set_out(new TFloatSeq(
-            "[1.5@2019-09-01, 2.5@2019-09-02, 1.5@2019-09-03]").value_set().get_inner(), 15));
+        assertEquals("{1.5, 2.5}", TFloat.fromText(
+            "[1.5@2019-09-01, 2.5@2019-09-02, 1.5@2019-09-03]").valueset().out(15));
     }
 }

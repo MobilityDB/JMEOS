@@ -23,7 +23,7 @@
  *
  *****************************************************************************/
 
-package types.generated;
+package types;
 
 import org.junit.jupiter.api.Test;
 
@@ -33,8 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * The classes ObjectClassGenerator generates read a value from its text, write it through
  * {@code toString} (its {@code asText}), and read back from {@code asHexWKB} the value that writes
- * the same text, for a type of each family the hand layer has no class for, as
- * #GeneratedTemporalParityTest checks the generated surface of the hand classes.
+ * the same text, for a type of the circular buffer, network point, pose, big integer, grid cell and
+ * geometry set families.
  */
 public class GeneratedClassRoundTripTest {
 

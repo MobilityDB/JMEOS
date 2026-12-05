@@ -31,13 +31,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import types.basic.tbool.*;
-import types.basic.tfloat.*;
-import types.basic.tint.*;
-import types.basic.tpoint.tgeog.*;
-import types.basic.tpoint.tgeom.*;
-import types.basic.ttext.*;
-import types.temporal.Temporal;
+import types.TBool;
+import types.TFloat;
+import types.TGeogPoint;
+import types.TGeomPoint;
+import types.TInt;
+import types.TText;
+import types.Temporal;
 import utils.TestLogger;
 
 import java.util.stream.Stream;
@@ -58,52 +58,53 @@ public class ToStringTest {
     }
 
     static Stream<Arguments> values() {
+        GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-            Arguments.of(new TBoolInst("t@2001-01-01"), "t@2001-01-01 00:00:00+00"),
-            Arguments.of(new TBoolSeq("[t@2001-01-01, f@2001-01-02]"),
+            Arguments.of(TBool.fromText("t@2001-01-01"), "t@2001-01-01 00:00:00+00"),
+            Arguments.of(TBool.fromText("[t@2001-01-01, f@2001-01-02]"),
                 "[t@2001-01-01 00:00:00+00, f@2001-01-02 00:00:00+00]"),
-            Arguments.of(new TBoolSeqSet("{[t@2001-01-01], [f@2001-01-03]}"),
+            Arguments.of(TBool.fromText("{[t@2001-01-01], [f@2001-01-03]}"),
                 "{[t@2001-01-01 00:00:00+00], [f@2001-01-03 00:00:00+00]}"),
-            Arguments.of(new TIntInst("1@2001-01-01"), "1@2001-01-01 00:00:00+00"),
-            Arguments.of(new TIntSeq("[1@2001-01-01, 2@2001-01-02]"),
+            Arguments.of(TInt.fromText("1@2001-01-01"), "1@2001-01-01 00:00:00+00"),
+            Arguments.of(TInt.fromText("[1@2001-01-01, 2@2001-01-02]"),
                 "[1@2001-01-01 00:00:00+00, 2@2001-01-02 00:00:00+00]"),
-            Arguments.of(new TIntSeqSet("{[1@2001-01-01], [2@2001-01-03]}"),
+            Arguments.of(TInt.fromText("{[1@2001-01-01], [2@2001-01-03]}"),
                 "{[1@2001-01-01 00:00:00+00], [2@2001-01-03 00:00:00+00]}"),
-            Arguments.of(new TFloatInst("1.5@2001-01-01"), "1.5@2001-01-01 00:00:00+00"),
-            Arguments.of(new TFloatSeq("[1.5@2001-01-01, 2.5@2001-01-02]"),
+            Arguments.of(TFloat.fromText("1.5@2001-01-01"), "1.5@2001-01-01 00:00:00+00"),
+            Arguments.of(TFloat.fromText("[1.5@2001-01-01, 2.5@2001-01-02]"),
                 "[1.5@2001-01-01 00:00:00+00, 2.5@2001-01-02 00:00:00+00]"),
-            Arguments.of(new TFloatSeqSet("{[1.5@2001-01-01], [2.5@2001-01-03]}"),
+            Arguments.of(TFloat.fromText("{[1.5@2001-01-01], [2.5@2001-01-03]}"),
                 "{[1.5@2001-01-01 00:00:00+00], [2.5@2001-01-03 00:00:00+00]}"),
-            Arguments.of(new TTextInst("AAA@2001-01-01"), "\"AAA\"@2001-01-01 00:00:00+00"),
-            Arguments.of(new TTextSeq("[AAA@2001-01-01, BBB@2001-01-02]"),
+            Arguments.of(TText.fromText("AAA@2001-01-01"), "\"AAA\"@2001-01-01 00:00:00+00"),
+            Arguments.of(TText.fromText("[AAA@2001-01-01, BBB@2001-01-02]"),
                 "[\"AAA\"@2001-01-01 00:00:00+00, \"BBB\"@2001-01-02 00:00:00+00]"),
-            Arguments.of(new TTextSeqSet("{[AAA@2001-01-01], [BBB@2001-01-03]}"),
+            Arguments.of(TText.fromText("{[AAA@2001-01-01], [BBB@2001-01-03]}"),
                 "{[\"AAA\"@2001-01-01 00:00:00+00], [\"BBB\"@2001-01-03 00:00:00+00]}"),
-            Arguments.of(new TGeomPointInst("Point(1 1)@2001-01-01"),
+            Arguments.of(TGeomPoint.fromText("Point(1 1)@2001-01-01"),
                 "POINT(1 1)@2001-01-01 00:00:00+00"),
-            Arguments.of(new TGeomPointSeq("[Point(1 1)@2001-01-01, Point(2 2)@2001-01-02]"),
+            Arguments.of(TGeomPoint.fromText("[Point(1 1)@2001-01-01, Point(2 2)@2001-01-02]"),
                 "[POINT(1 1)@2001-01-01 00:00:00+00, POINT(2 2)@2001-01-02 00:00:00+00]"),
-            Arguments.of(new TGeomPointSeqSet("{[Point(1 1)@2001-01-01], [Point(2 2)@2001-01-03]}"),
+            Arguments.of(TGeomPoint.fromText("{[Point(1 1)@2001-01-01], [Point(2 2)@2001-01-03]}"),
                 "{[POINT(1 1)@2001-01-01 00:00:00+00], [POINT(2 2)@2001-01-03 00:00:00+00]}"),
-            Arguments.of(new TGeogPointInst("Point(1 1)@2001-01-01"),
+            Arguments.of(TGeogPoint.fromText("Point(1 1)@2001-01-01"),
                 "POINT(1 1)@2001-01-01 00:00:00+00"),
-            Arguments.of(new TGeogPointSeq("[Point(1 1)@2001-01-01, Point(2 2)@2001-01-02]"),
+            Arguments.of(TGeogPoint.fromText("[Point(1 1)@2001-01-01, Point(2 2)@2001-01-02]"),
                 "[POINT(1 1)@2001-01-01 00:00:00+00, POINT(2 2)@2001-01-02 00:00:00+00]"),
-            Arguments.of(new TGeogPointSeqSet("{[Point(1 1)@2001-01-01], [Point(2 2)@2001-01-03]}"),
+            Arguments.of(TGeogPoint.fromText("{[Point(1 1)@2001-01-01], [Point(2 2)@2001-01-03]}"),
                 "{[POINT(1 1)@2001-01-01 00:00:00+00], [POINT(2 2)@2001-01-03 00:00:00+00]}")
         );
     }
 
     @ParameterizedTest(name = "{1}")
     @MethodSource("values")
-    void testToStringIsAsText(Temporal<?> value, String expected) {
+    void testToStringIsAsText(Temporal value, String expected) {
         assertEquals(expected, value.toString());
     }
 
     @org.junit.jupiter.api.Test
     void testAsTextDecimals() {
-        assertEquals("1.12@2001-01-01 00:00:00+00", new TFloatInst("1.123456@2001-01-01").as_text(2));
+        assertEquals("1.12@2001-01-01 00:00:00+00", TFloat.fromText("1.123456@2001-01-01").asText(2));
         assertEquals("POINT(1.12 2.65)@2001-01-01 00:00:00+00",
-            new TGeomPointInst("Point(1.123456 2.654321)@2001-01-01").as_text(2));
+            TGeomPoint.fromText("Point(1.123456 2.654321)@2001-01-01").asText(2));
     }
 }

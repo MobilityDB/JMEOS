@@ -33,47 +33,63 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-import types.TemporalObject;
-import types.basic.tfloat.TFloatInst;
-import types.basic.tfloat.TFloatSeq;
-import types.basic.tfloat.TFloatSeqSet;
-import types.boxes.STBox;
-import types.boxes.TBox;
-import types.collections.time.tstzspan;
-import types.collections.time.tstzspanset;
-import types.collections.time.tstzset;
-import types.collections.time.Time;
+import types.MeosObject;
+import types.STBox;
+import types.Span;
+import types.SpanSet;
+import types.TBox;
+import types.TFloat;
+import types.Temporal;
+import types.TsTzSet;
+import types.TsTzSpan;
+import types.TsTzSpanSet;
 import functions.*;
 import utils.TestLogger;
 
-import javax.naming.OperationNotSupportedException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @ExtendWith(TestLogger.class)
 class TsTzSpanSetTest {
-	tstzspanset pset = new tstzspanset("{[2019-09-01 00:00:00+00, 2019-09-02 00:00:00+00], [2019-09-03 00:00:00+00, 2019-09-04 00:00:00+00]}");
-	tstzspanset pset2 = new tstzspanset("{[2019-09-01 00:00:00+00, 2019-09-02 00:00:00+00), (2019-09-02 00:00:00+00, 2019-09-04 00:00:00+00]}");
+	TsTzSpanSet pset = TsTzSpanSet.fromText("{[2019-09-01 00:00:00+00, 2019-09-02 00:00:00+00], [2019-09-03 00:00:00+00, 2019-09-04 00:00:00+00]}");
+	TsTzSpanSet pset2 = TsTzSpanSet.fromText("{[2019-09-01 00:00:00+00, 2019-09-02 00:00:00+00), (2019-09-02 00:00:00+00, 2019-09-04 00:00:00+00]}");
 
     TsTzSpanSetTest() throws SQLException {
     }
+
+	/** A UTC timestamp, the representation of a timestamptz in the generated classes. */
+	private static OffsetDateTime utc(int year, int month, int day, int hour, int minute, int second) {
+		return LocalDateTime.of(year, month, day, hour, minute, second).atOffset(ZoneOffset.UTC);
+	}
+
+	/** The time span of a temporal value or a box, as the predicates of a span set read it. */
+	private static Span period(MeosObject other) {
+		return switch (other) {
+			case Temporal t -> t.toTstzspan();
+			case TBox b -> b.toTstzspan();
+			case STBox b -> b.toTstzspan();
+			default -> fail("Operation not supported with " + other.getClass());
+		};
+	}
 
 	static error_handler_fn errorHandler= new error_handler();
 	
 	private static Stream<Arguments> temporals_adjacent() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
-				Arguments.of(new TFloatInst("1.0@2020-01-01"), false),
-				Arguments.of(new TFloatSeq("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
-				Arguments.of(new TFloatSeqSet("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
-				Arguments.of(new TBox("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
-				Arguments.of(new STBox("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
+				Arguments.of(TFloat.fromText("1.0@2020-01-01"), false),
+				Arguments.of(TFloat.fromText("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
+				Arguments.of(TFloat.fromText("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
+				Arguments.of(TBox.fromText("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
+				Arguments.of(STBox.fromText("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
 		);
 	}
 
@@ -81,13 +97,13 @@ class TsTzSpanSetTest {
 	private static Stream<Arguments> temporals_iscontained() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
-				Arguments.of(new TFloatInst("1.0@2020-01-01"), false),
-				Arguments.of(new TFloatSeq("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
-				Arguments.of(new TFloatSeqSet("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
-				Arguments.of(new TBox("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
-				Arguments.of(new STBox("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
+				Arguments.of(TFloat.fromText("1.0@2020-01-01"), false),
+				Arguments.of(TFloat.fromText("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
+				Arguments.of(TFloat.fromText("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
+				Arguments.of(TBox.fromText("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
+				Arguments.of(STBox.fromText("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
 		);
 	}
 
@@ -95,13 +111,13 @@ class TsTzSpanSetTest {
 	private static Stream<Arguments> temporals_contains() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
-				Arguments.of(new TFloatInst("1.0@2020-01-01"), false),
-				Arguments.of(new TFloatSeq("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
-				Arguments.of(new TFloatSeqSet("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
-				Arguments.of(new TBox("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
-				Arguments.of(new STBox("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
+				Arguments.of(TFloat.fromText("1.0@2020-01-01"), false),
+				Arguments.of(TFloat.fromText("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
+				Arguments.of(TFloat.fromText("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
+				Arguments.of(TBox.fromText("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
+				Arguments.of(STBox.fromText("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
 		);
 	}
 
@@ -109,13 +125,13 @@ class TsTzSpanSetTest {
 	private static Stream<Arguments> temporals_overlaps() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
-				Arguments.of(new TFloatInst("1.0@2020-01-01"), false),
-				Arguments.of(new TFloatSeq("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
-				Arguments.of(new TFloatSeqSet("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
-				Arguments.of(new TBox("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
-				Arguments.of(new STBox("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
+				Arguments.of(TFloat.fromText("1.0@2020-01-01"), false),
+				Arguments.of(TFloat.fromText("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
+				Arguments.of(TFloat.fromText("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
+				Arguments.of(TBox.fromText("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
+				Arguments.of(STBox.fromText("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
 		);
 	}
 
@@ -123,13 +139,13 @@ class TsTzSpanSetTest {
 	private static Stream<Arguments> temporals_same() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
-				Arguments.of(new TFloatInst("1.0@2020-01-01"), false),
-				Arguments.of(new TFloatSeq("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
-				Arguments.of(new TFloatSeqSet("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
-				Arguments.of(new TBox("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
-				Arguments.of(new STBox("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
+				Arguments.of(TFloat.fromText("1.0@2020-01-01"), false),
+				Arguments.of(TFloat.fromText("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
+				Arguments.of(TFloat.fromText("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
+				Arguments.of(TBox.fromText("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
+				Arguments.of(STBox.fromText("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
 		);
 	}
 
@@ -137,13 +153,13 @@ class TsTzSpanSetTest {
 	private static Stream<Arguments> temporals_before() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), true),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), true),
-				Arguments.of(new TFloatInst("1.0@2020-01-01"), true),
-				Arguments.of(new TFloatSeq("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), true),
-				Arguments.of(new TFloatSeqSet("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), true),
-				Arguments.of(new TBox("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), true),
-				Arguments.of(new STBox("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), true),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), true),
+				Arguments.of(TFloat.fromText("1.0@2020-01-01"), true),
+				Arguments.of(TFloat.fromText("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), true),
+				Arguments.of(TFloat.fromText("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), true),
+				Arguments.of(TBox.fromText("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), true),
+				Arguments.of(STBox.fromText("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
 		);
 	}
 
@@ -151,13 +167,13 @@ class TsTzSpanSetTest {
 	private static Stream<Arguments> temporals_after() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
-				Arguments.of(new TFloatInst("1.0@2020-01-01"), false),
-				Arguments.of(new TFloatSeq("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
-				Arguments.of(new TFloatSeqSet("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
-				Arguments.of(new TBox("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
-				Arguments.of(new STBox("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), true)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
+				Arguments.of(TFloat.fromText("1.0@2020-01-01"), false),
+				Arguments.of(TFloat.fromText("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
+				Arguments.of(TFloat.fromText("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
+				Arguments.of(TBox.fromText("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
+				Arguments.of(STBox.fromText("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), true)
 		);
 	}
 
@@ -165,13 +181,13 @@ class TsTzSpanSetTest {
 	private static Stream<Arguments> temporals_overbefore() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), true),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), true),
-				Arguments.of(new TFloatInst("1.0@2020-01-01"), true),
-				Arguments.of(new TFloatSeq("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), true),
-				Arguments.of(new TFloatSeqSet("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), true),
-				Arguments.of(new TBox("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), true),
-				Arguments.of(new STBox("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), true),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), true),
+				Arguments.of(TFloat.fromText("1.0@2020-01-01"), true),
+				Arguments.of(TFloat.fromText("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), true),
+				Arguments.of(TFloat.fromText("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), true),
+				Arguments.of(TBox.fromText("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), true),
+				Arguments.of(STBox.fromText("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), false)
 		);
 	}
 
@@ -179,13 +195,13 @@ class TsTzSpanSetTest {
 	private static Stream<Arguments> temporals_overafter() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
-				Arguments.of(new TFloatInst("1.0@2020-01-01"), false),
-				Arguments.of(new TFloatSeq("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
-				Arguments.of(new TFloatSeqSet("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
-				Arguments.of(new TBox("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
-				Arguments.of(new STBox("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), true)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), false),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), false),
+				Arguments.of(TFloat.fromText("1.0@2020-01-01"), false),
+				Arguments.of(TFloat.fromText("(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31]"), false),
+				Arguments.of(TFloat.fromText("{(1.0@2020-01-01, 3.0@2020-01-10, 10.0@2020-01-20, 0.0@2020-01-31], (1.0@2021-01-01, 3.0@2021-01-10, 10.0@2021-01-20, 0.0@2021-01-31]}"), false),
+				Arguments.of(TBox.fromText("TBOXFLOAT XT([0, 10),[2020-01-01, 2020-01-31])"), false),
+				Arguments.of(STBox.fromText("STBOX ZT(((1.0,2.0,3.0),(4.0,5.0,6.0)),[2001-01-01, 2001-01-02])"), true)
 		);
 	}
 
@@ -193,23 +209,24 @@ class TsTzSpanSetTest {
 	private static Stream<Arguments> intersection() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspan("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), true),
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), true)
+				Arguments.of(TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)"), true),
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), true)
 		);
 	}
 
 	private static Stream<Arguments> other() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
 		return Stream.of(
-				Arguments.of(new tstzspanset("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), true)
+				Arguments.of(TsTzSpanSet.fromText("{(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0), (2021-01-01 00:00:00+0, 2021-01-31 00:00:00+0)}"), true)
 		);
 	}
 
 
 
 
-	public void assert_tstzspanset_equality(tstzspanset pset, List<tstzset> plist){
-		assertEquals(pset.num_periods(), 2);
+	public void assert_tstzspanset_equality(TsTzSpanSet pset, List<TsTzSet> plist){
+		GeneratedFunctions.meos_initialize_timezone("UTC");
+		assertEquals(pset.numSpans(), 2);
 	}
 
 	@Test
@@ -222,232 +239,258 @@ class TsTzSpanSetTest {
 	@Test
 	public void testtstzspansetListConstructor(){
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		List<tstzspan> lst = new ArrayList<tstzspan>();
-		lst.add(new tstzspan("[2019-09-01, 2019-09-02]"));
-		lst.add(new tstzspan("[2019-09-03, 2019-09-04]"));
-		tstzspanset pset = new tstzspanset(lst);
+		List<TsTzSpan> lst = new ArrayList<TsTzSpan>();
+		lst.add(TsTzSpan.fromText("[2019-09-01, 2019-09-02]"));
+		lst.add(TsTzSpan.fromText("[2019-09-03, 2019-09-04]"));
+		SpanSet pset = SpanSet.make(lst);
 		System.out.println(pset.toString());
-		assertEquals(pset.start_period().toString(), new tstzspan("[2019-09-01, 2019-09-02]").toString());
-		assertEquals(pset.end_period().toString(), new tstzspan("[2019-09-03, 2019-09-04]").toString());
+		assertEquals(pset.startSpan().toString(), TsTzSpan.fromText("[2019-09-01, 2019-09-02]").toString());
+		assertEquals(pset.endSpan().toString(), TsTzSpan.fromText("[2019-09-03, 2019-09-04]").toString());
 	}
 
 	@Test
 	public void testCopyConstructor(){
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		tstzspanset new_pset = new tstzspanset(pset.copy());
+		SpanSet new_pset = pset.copy();
 		assertEquals(this.pset.toString(),new_pset.toString());
 	}
-
 
 	@Test
 	public void testTotstzset(){
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.to_period().toString(), new tstzspan("[2019-09-01, 2019-09-04]").toString());
+		assertEquals(this.pset.span().toString(), TsTzSpan.fromText("[2019-09-01, 2019-09-04]").toString());
 	}
-
 
 	@Test
 	public void testNumTimestamps(){
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.num_timestamps(),4);
-		assertEquals(this.pset2.num_timestamps(),3);
+		assertEquals(this.pset.numTimestamps(),4);
+		assertEquals(this.pset2.numTimestamps(),3);
 	}
 
 	@Test
 	public void testStartTimestamps(){
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.start_timestamp(), LocalDateTime.of(2019,9,1,0,0,0));
-		assertEquals(this.pset2.start_timestamp(),LocalDateTime.of(2019,9,1,0,0,0));
+		assertEquals(this.pset.startTimestamptz(), utc(2019,9,1,0,0,0));
+		assertEquals(this.pset2.startTimestamptz(),utc(2019,9,1,0,0,0));
 	}
-
 
 	@Test
 	public void testEndTimestamps(){
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.end_timestamp(),LocalDateTime.of(2019,9,4,0,0,0));
-		assertEquals(this.pset2.end_timestamp(),LocalDateTime.of(2019,9,4,0,0,0));
+		assertEquals(this.pset.endTimestamptz(),utc(2019,9,4,0,0,0));
+		assertEquals(this.pset2.endTimestamptz(),utc(2019,9,4,0,0,0));
 	}
-
 
 	@Test
 	public void testNumtstzsets(){
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.num_periods(),2);
-		assertEquals(this.pset2.num_periods(),2);
+		assertEquals(this.pset.numSpans(),2);
+		assertEquals(this.pset2.numSpans(),2);
 	}
-
 
 	@Test
 	public void testStarttstzset(){
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.start_period().toString(),new tstzspan("[2019-09-01 00:00:00+00, 2019-09-02 00:00:00+00]").toString());
+		assertEquals(this.pset.startSpan().toString(),TsTzSpan.fromText("[2019-09-01 00:00:00+00, 2019-09-02 00:00:00+00]").toString());
 	}
-
 
 	@Test
 	public void testEndtstzset(){
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.end_period().toString(),new tstzspan("[2019-09-03 00:00:00+00, 2019-09-04 00:00:00+00]").toString());
+		assertEquals(this.pset.endSpan().toString(),TsTzSpan.fromText("[2019-09-03 00:00:00+00, 2019-09-04 00:00:00+00]").toString());
 	}
-
-
-
-//	@Test
-//	public void testHash(){
-//		GeneratedFunctions.meos_initialize_timezone("UTC");
-//        GeneratedFunctions.meos_initialize_error_handler(errorHandler);
-//		assertEquals(this.pset.hash(),552347465);
-//	}
 
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("temporals_adjacent")
-	public void testAdjacency(TemporalObject other, boolean expected) throws Exception {
+	public void testAdjacency(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.is_adjacent(other), expected);
+		boolean answer = switch (other) {
+			case Span s -> this.pset.adjacent(s);
+			case SpanSet ss -> this.pset.adjacent(ss);
+			default -> this.pset.adjacent(period(other));
+		};
+		assertEquals(answer, expected);
 	}
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("temporals_iscontained")
-	public void testIsContainedIn(TemporalObject other, boolean expected) throws Exception {
+	public void testIsContainedIn(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.is_contained_in(other), expected);
-
+		boolean answer = switch (other) {
+			case Span s -> this.pset.contained(s);
+			case SpanSet ss -> this.pset.contained(ss);
+			default -> this.pset.contained(period(other));
+		};
+		assertEquals(answer, expected);
 	}
-
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("temporals_contains")
-	public void testContains(TemporalObject other, boolean expected) throws Exception {
+	public void testContains(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.contains(other), expected);
-
+		boolean answer = switch (other) {
+			case Span s -> this.pset.contains(s);
+			case SpanSet ss -> this.pset.contains(ss);
+			default -> this.pset.contains(period(other));
+		};
+		assertEquals(answer, expected);
 	}
-
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("temporals_overlaps")
-	public void testOverlaps(TemporalObject other, boolean expected) throws Exception {
+	public void testOverlaps(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.overlaps(other), expected);
+		boolean answer = switch (other) {
+			case Span s -> this.pset.overlaps(s);
+			case SpanSet ss -> this.pset.overlaps(ss);
+			default -> this.pset.overlaps(period(other));
+		};
+		assertEquals(answer, expected);
 	}
-
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("temporals_same")
-	public void testIsSame(TemporalObject other, boolean expected) throws Exception {
+	public void testIsSame(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.is_same(other), expected);
+		Span span = this.pset.span();
+		boolean answer = switch (other) {
+			case Span s -> span.eq(s);
+			case SpanSet ss -> span.eq(ss.span());
+			default -> span.eq(period(other));
+		};
+		assertEquals(answer, expected);
 	}
-
-
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("temporals_before")
-	public void testIsBefore(TemporalObject other, boolean expected) throws Exception {
+	public void testIsBefore(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.is_before(other), expected);
+		boolean answer = switch (other) {
+			case Span s -> this.pset.left(s);
+			case SpanSet ss -> this.pset.left(ss);
+			default -> this.pset.left(period(other));
+		};
+		assertEquals(answer, expected);
 	}
-
-
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("temporals_after")
-	public void testIsAfter(TemporalObject other, boolean expected) throws Exception {
+	public void testIsAfter(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.is_after(other), expected);
+		boolean answer = switch (other) {
+			case Span s -> this.pset.right(s);
+			case SpanSet ss -> this.pset.right(ss);
+			default -> this.pset.right(period(other));
+		};
+		assertEquals(answer, expected);
 	}
-
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("temporals_overbefore")
-	public void testIsOverOrBefore(TemporalObject other, boolean expected) throws Exception {
+	public void testIsOverOrBefore(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.is_over_or_before(other), expected);
-
+		boolean answer = switch (other) {
+			case Span s -> this.pset.overleft(s);
+			case SpanSet ss -> this.pset.overleft(ss);
+			default -> this.pset.overleft(period(other));
+		};
+		assertEquals(answer, expected);
 	}
-
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("temporals_overafter")
-	public void testIsOverOrAfter(TemporalObject other, boolean expected) throws Exception {
+	public void testIsOverOrAfter(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertEquals(this.pset.is_over_or_after(other), expected);
-
-	}
-
-
-
-	@ParameterizedTest(name="other={0}, expected={1}")
-	@MethodSource("intersection")
-	public void testIntersection(Time other, boolean expected) throws Exception {
-		GeneratedFunctions.meos_initialize_timezone("UTC");
-		this.pset.intersection(other);
+		boolean answer = switch (other) {
+			case Span s -> this.pset.overright(s);
+			case SpanSet ss -> this.pset.overright(ss);
+			default -> this.pset.overright(period(other));
+		};
+		assertEquals(answer, expected);
 	}
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("intersection")
-	public void testMinus(Time other, boolean expected) throws Exception {
+	public void testIntersection(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		this.pset.minus(other);
+		switch (other) {
+			case Span s -> this.pset.intersection(s);
+			case SpanSet ss -> this.pset.intersection(ss);
+			default -> fail("Operation not supported with " + other.getClass());
+		}
 	}
 
 	@ParameterizedTest(name="other={0}, expected={1}")
 	@MethodSource("intersection")
-	public void testUnion(Time other, boolean expected) throws Exception {
+	public void testMinus(MeosObject other, boolean expected) throws Exception {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		this.pset.union(other);
+		switch (other) {
+			case Span s -> this.pset.minus(s);
+			case SpanSet ss -> this.pset.minus(ss);
+			default -> fail("Operation not supported with " + other.getClass());
+		}
 	}
 
+	@ParameterizedTest(name="other={0}, expected={1}")
+	@MethodSource("intersection")
+	public void testUnion(MeosObject other, boolean expected) throws Exception {
+		GeneratedFunctions.meos_initialize_timezone("UTC");
+		switch (other) {
+			case Span s -> this.pset.union(s);
+			case SpanSet ss -> this.pset.union(ss);
+			default -> fail("Operation not supported with " + other.getClass());
+		}
+	}
 
 	@ParameterizedTest(name="t={0}")
 	@MethodSource("other")
-	public void testEqual(Time t) throws SQLException {
+	public void testEqual(SpanSet t) throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
         assertNotEquals(this.pset, t);
 	}
 
-
 	@ParameterizedTest(name="t={0}")
 	@MethodSource("other")
-	public void testNotEqual(Time t) throws SQLException {
+	public void testNotEqual(SpanSet t) throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertTrue(this.pset.notEquals(t));
+		assertTrue(this.pset.ne(t));
 	}
 
 	@ParameterizedTest(name="t={0}")
 	@MethodSource("other")
-	public void testLessThan(Time t) throws SQLException, OperationNotSupportedException {
+	public void testLessThan(SpanSet t) throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertTrue(this.pset.lessThan(t));
+		assertTrue(this.pset.lt(t));
 	}
 
 	@ParameterizedTest(name="t={0}")
 	@MethodSource("other")
-	public void testLessThanOrEqual(Time t) throws SQLException, OperationNotSupportedException {
+	public void testLessThanOrEqual(SpanSet t) throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertTrue(this.pset.lessThanOrEqual(t));
+		assertTrue(this.pset.le(t));
 	}
 
 	@ParameterizedTest(name="t={0}")
 	@MethodSource("other")
-	public void testGreaterThan(Time t) throws SQLException, OperationNotSupportedException {
+	public void testGreaterThan(SpanSet t) throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertFalse(this.pset.greaterThan(t));
+		assertFalse(this.pset.gt(t));
 	}
 
 	@ParameterizedTest(name="t={0}")
 	@MethodSource("other")
-	public void testGreaterThanOrEqual(Time t) throws SQLException, OperationNotSupportedException {
+	public void testGreaterThanOrEqual(SpanSet t) throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");
-		assertFalse(this.pset.greaterThanOrEqual(t));
+		assertFalse(this.pset.ge(t));
 	}
 
 	/** A span set built from a pointer is the span set it points to, also to the methods of SpanSet. */
 	@Test
 	public void testFromPointer(){
-		tstzspanset copy = new tstzspanset(pset.get_inner());
+		TsTzSpanSet copy = new TsTzSpanSet(pset.getInner());
 		assertEquals(pset.toString(), copy.toString());
-		assertEquals(pset.as_hexwkb(), copy.as_hexwkb());
+		assertEquals(pset.asHexWKB((byte) 0), copy.asHexWKB((byte) 0));
 	}
 }

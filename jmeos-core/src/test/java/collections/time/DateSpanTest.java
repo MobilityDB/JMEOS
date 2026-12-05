@@ -27,7 +27,6 @@ package collections.time;
 
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.InvocationTargetException;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -35,32 +34,40 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.locationtech.jts.io.ParseException;
-import types.collections.base.Span;
-import types.collections.time.*;
-//import types.collections.time.DateSet;
+import types.DateSet;
+import types.DateSpan;
+import types.DateSpanSet;
+import types.Span;
+import types.TsTzSpan;
+
 import java.util.List;
 
 import functions.*;
+import utils.ConversionUtils;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @ExtendWith(TestLogger.class)
 class DateSpanTest {
-    private final datespan dspan;
-    private final datespan dspan2;
+    private final DateSpan dspan;
+    private final DateSpan dspan2;
 
     DateSpanTest() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        dspan = new datespan("[2019-09-25, 2019-09-27]");
-        dspan2 = new datespan("[2019-09-08, 2019-09-10)");
+        dspan = DateSpan.fromText("[2019-09-25, 2019-09-27]");
+        dspan2 = DateSpan.fromText("[2019-09-08, 2019-09-10)");
     }
 
     static error_handler_fn errorHandler = new error_handler();
 
-    public void assert_datespan_equality(dateset vset, List<LocalDate> timestamps){
-        assertEquals(vset.num_elements(), timestamps.size());
+    /** The MEOS {@code DateADT} of a date, the representation of a date in the generated classes. */
+    private static int date(int year, int month, int day) {
+        return ConversionUtils.date_to_date_adt(LocalDate.of(year, month, day));
+    }
+
+    public void assert_datespan_equality(DateSet vset, List<LocalDate> timestamps){
+        assertEquals(vset.numValues(), timestamps.size());
     }
 
     @Test
@@ -71,17 +78,16 @@ class DateSpanTest {
 
     @Test
     public void testLowerUpper(){
-        assertEquals(LocalDate.of(2019, 9, 25), dspan.lower());
-        assertEquals(LocalDate.of(2019, 9, 28), dspan.upper());
+        assertEquals(date(2019, 9, 25), dspan.lower());
+        assertEquals(date(2019, 9, 28), dspan.upper());
     }
 
-
     @Test
-    public void testFromAsConstructor() throws InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
-        assertEquals(dspan.toString(), new datespan(dspan.toString()).toString());
-        String wkb= Span.from_wkb(dspan.as_wkb(), datespan.class).toString();
+    public void testFromAsConstructor() {
+        assertEquals(dspan.toString(), DateSpan.fromText(dspan.toString()).toString());
+        String wkb= DateSpan.fromWKB(dspan.asWKB((byte) 0)).toString();
         System.out.println(wkb);
-        String hexwkb= Span.from_hexwkb(dspan.as_hexwkb(), datespan.class).toString();
+        String hexwkb= Span.fromHexWKB(dspan.asHexWKB((byte) 0)).toString();
         System.out.println(hexwkb);
         assertEquals(dspan.toString(), wkb);
         assertEquals(dspan.toString(), hexwkb);
@@ -89,58 +95,57 @@ class DateSpanTest {
 
     // Collection Conversion Tests
     @Test
-    public void testToSpanSet() throws InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
-        datespanset expectedSpan = new datespanset("{[2019-09-25, 2019-09-28)}");
-        System.out.println(dspan.to_spanset(datespanset.class).toString());
-        assertEquals(expectedSpan.toString(), dspan.to_spanset(datespanset.class).toString());
+    public void testToSpanSet() {
+        DateSpanSet expectedSpan = DateSpanSet.fromText("{[2019-09-25, 2019-09-28)}");
+        System.out.println(dspan.toSpanset().toString());
+        assertEquals(expectedSpan.toString(), dspan.toSpanset().toString());
     }
 
     @Test
-    public void testTstzspan() throws InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
-        tstzspan expectedSpan = new tstzspan("[2019-09-25 00:00:00+00, 2019-09-28 00:00:00+00)");
-        System.out.println(dspan.to_tstzspan().toString());
-        assertEquals(expectedSpan.toString(), dspan.to_tstzspan().toString());
+    public void testTstzspan() {
+        TsTzSpan expectedSpan = TsTzSpan.fromText("[2019-09-25 00:00:00+00, 2019-09-28 00:00:00+00)");
+        System.out.println(dspan.toTstzspan().toString());
+        assertEquals(expectedSpan.toString(), dspan.toTstzspan().toString());
     }
 
     // Accessor Tests
     @Test
-    public void testDuration() throws InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
+    public void testDuration() {
         Duration expectedDuration = Duration.ofDays(3);  // Assuming duration counts days between the start and end date.
         assertEquals(expectedDuration, dspan.duration());
     }
 
     @Test
-    public void testStartElement() throws ParseException, InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
-        assertEquals(LocalDate.of(2019, 9, 25), dspan.start_element());
+    public void testStartElement() {
+        assertEquals(date(2019, 9, 25), ((DateSpanSet) dspan.toSpanset()).startDate());
     }
 
     @Test
-    public void testEndElement() throws ParseException, InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
-        assertEquals(LocalDate.of(2019, 9, 28), dspan.end_element());
+    public void testEndElement() {
+        assertEquals(date(2019, 9, 28), ((DateSpanSet) dspan.toSpanset()).endDate());
     }
 
     // Transformation tests
     @Test
-    public void testScale() throws ParseException, InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
-        datespan expected_datespan = new datespan("[2019-09-25, 2019-10-11)");
+    public void testScale() {
+        DateSpan expected_datespan = DateSpan.fromText("[2019-09-25, 2019-10-11)");
         System.out.println(dspan.scale(15).toString());
         assertEquals(expected_datespan.toString(), dspan.scale(15).toString());
     }
 
     @Test
-    public void testShift() throws ParseException, InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
-        datespan expected_datespan = new datespan("[2019-10-10, 2019-10-13)");
+    public void testShift() {
+        DateSpan expected_datespan = DateSpan.fromText("[2019-10-10, 2019-10-13)");
         System.out.println(dspan.shift(15).toString());
         assertEquals(expected_datespan.toString(), dspan.shift(15).toString());
     }
 
     @Test
-    public void testShiftScale() throws ParseException, InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
-        datespan expected_datespan = new datespan("[2019-10-10, 2019-10-26)");
-        System.out.println(dspan.shift_scale(15, 15).toString());
-        assertEquals(expected_datespan.toString(), dspan.shift_scale(15, 15).toString());
+    public void testShiftScale() {
+        DateSpan expected_datespan = DateSpan.fromText("[2019-10-10, 2019-10-26)");
+        System.out.println(dspan.shiftScale(15, 15).toString());
+        assertEquals(expected_datespan.toString(), dspan.shiftScale(15, 15).toString());
     }
-
 
     // Position Functions Tests
     @ParameterizedTest(name="otherDateSetStr={0}, expected={1}")
@@ -148,9 +153,9 @@ class DateSpanTest {
             "'[2020-01-01, 2020-01-31)', false"
     })
     public void testIsContainedIn(String otherDateSetStr, boolean expected) throws Exception {
-        datespan otherDateSpan = new datespan(otherDateSetStr);
+        DateSpan otherDateSpan = DateSpan.fromText(otherDateSetStr);
         System.out.println(otherDateSpan.toString());
-        assertEquals(expected, dspan.is_contained_in(otherDateSpan));
+        assertEquals(expected, dspan.contained(otherDateSpan));
     }
 
     @ParameterizedTest(name="other={0}, expected={1}")
@@ -163,27 +168,27 @@ class DateSpanTest {
             System.out.println(other);
             if (((String) other).length() <= 10) {
                 LocalDate date = LocalDate.parse((CharSequence) other);
-                assertEquals(expected, dspan.contains(date));
+                assertEquals(expected, dspan.contains(ConversionUtils.date_to_date_adt(date)));
             } else {
-                datespan otherDateSpan = new datespan(String.valueOf(other));
+                DateSpan otherDateSpan = DateSpan.fromText(String.valueOf(other));
                 assertEquals(expected, dspan.contains(otherDateSpan));
             }
         } else if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.contains(other));
+            assertEquals(expected, dspan.contains(ConversionUtils.date_to_date_adt((LocalDate) other)));
         }
     }
 
     @Test
     public void testAdjacent() throws Exception {
         String otherDateSpanStr= "[2019-09-28, 2020-01-31]";
-        datespan otherDateSpan= new datespan(otherDateSpanStr);
-        assertTrue(dspan.is_adjacent(otherDateSpan));
+        DateSpan otherDateSpan= DateSpan.fromText(otherDateSpanStr);
+        assertTrue(dspan.adjacent(otherDateSpan));
     }
 
     @Test
     public void testOverlaps() throws Exception {
         String otherDateSpanStr= "[2019-09-26, 2020-01-31]";
-        datespan otherDateSpan= new datespan(otherDateSpanStr);
+        DateSpan otherDateSpan= DateSpan.fromText(otherDateSpanStr);
         assertTrue(dspan.overlaps(otherDateSpan));
     }
 
@@ -194,10 +199,10 @@ class DateSpanTest {
     })
     public void testIsBefore(Object other, boolean expected) throws Exception {
         if (other instanceof String) {
-            datespan otherDateSpan = new datespan(String.valueOf(other));
-            assertEquals(expected, dspan.is_before(otherDateSpan));
+            DateSpan otherDateSpan = DateSpan.fromText(String.valueOf(other));
+            assertEquals(expected, dspan.left(otherDateSpan));
         } else if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.is_before(other));
+            assertEquals(expected, dspan.before(ConversionUtils.date_to_date_adt((LocalDate) other)));
         }
     }
 
@@ -208,10 +213,10 @@ class DateSpanTest {
     })
     public void testIsOverOrBefore(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.is_over_or_before((LocalDate) other));
+            assertEquals(expected, dspan.overbefore(ConversionUtils.date_to_date_adt((LocalDate) other)));
         } else if (other instanceof String) {
-            datespan otherDateSet = new datespan(String.valueOf(other));
-            assertEquals(expected, dspan.is_over_or_before(otherDateSet));
+            DateSpan otherDateSet = DateSpan.fromText(String.valueOf(other));
+            assertEquals(expected, dspan.overleft(otherDateSet));
         }
     }
 
@@ -222,10 +227,10 @@ class DateSpanTest {
     })
     public void testIsAfter(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.is_after((LocalDate) other));
+            assertEquals(expected, dspan.after(ConversionUtils.date_to_date_adt((LocalDate) other)));
         } else if (other instanceof String) {
-            datespan otherDateSet = new datespan(String.valueOf(other));
-            assertEquals(expected, dspan.is_after(otherDateSet));
+            DateSpan otherDateSet = DateSpan.fromText(String.valueOf(other));
+            assertEquals(expected, dspan.right(otherDateSet));
         }
     }
 
@@ -236,26 +241,26 @@ class DateSpanTest {
     })
     public void testIsOverOrAfter(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.is_over_or_after((LocalDate) other));
+            assertEquals(expected, dspan.overafter(ConversionUtils.date_to_date_adt((LocalDate) other)));
         } else if (other instanceof String) {
-            datespan otherDateSet = new datespan(String.valueOf(other));
-            assertEquals(expected, dspan.is_over_or_after(otherDateSet));
+            DateSpan otherDateSet = DateSpan.fromText(String.valueOf(other));
+            assertEquals(expected, dspan.overright(otherDateSet));
         }
     }
 
     @Test
     public void testDistance() throws Exception {
-        datespan datespan1 = new datespan("[2019-09-25, 2019-09-29]");
-        datespanset datespanset1 = new datespanset("{(2019-01-01, 2019-04-28), (2019-07-05, 2019-12-31)}");
-        dateset dateset1 = new dateset("{2019-09-25, 2019-09-26}");
-        LocalDate dateValue = LocalDate.of(2019, 9, 26);
+        DateSpan datespan1 = DateSpan.fromText("[2019-09-25, 2019-09-29]");
+        DateSpanSet datespanset1 = DateSpanSet.fromText("{(2019-01-01, 2019-04-28), (2019-07-05, 2019-12-31)}");
+        DateSet dateset1 = DateSet.fromText("{2019-09-25, 2019-09-26}");
+        int dateValue = date(2019, 9, 26);
 
         System.out.println(dspan.distance(datespan1));
         dspan.distance(datespan1);
-        System.out.println(dspan.distance(datespanset1));
-        dspan.distance(datespanset1);
-        System.out.println(dspan.distance(dateset1));
-        dspan.distance(dateset1);
+        System.out.println(datespanset1.distance(dspan));
+        datespanset1.distance(dspan);
+        System.out.println(((DateSpanSet) dateset1.toSpanset()).distance(dspan));
+        ((DateSpanSet) dateset1.toSpanset()).distance(dspan);
         System.out.println(dspan.distance(dateValue));
         dspan.distance(dateValue);
     }
@@ -263,47 +268,47 @@ class DateSpanTest {
     // Set Functions Tests
     @Test
     public void testIntersection() throws Exception {
-        datespan datespan1 = new datespan("[2019-09-25, 2019-09-29]");
-        datespanset datespanset1 = new datespanset("{(2019-01-01, 2019-04-28), (2019-07-05, 2019-12-31)}");
-        dateset dateset1 = new dateset("{2019-09-25, 2019-09-26}");
-        LocalDate dateValue = LocalDate.of(2019, 9, 25);
+        DateSpan datespan1 = DateSpan.fromText("[2019-09-25, 2019-09-29]");
+        DateSpanSet datespanset1 = DateSpanSet.fromText("{(2019-01-01, 2019-04-28), (2019-07-05, 2019-12-31)}");
+        DateSet dateset1 = DateSet.fromText("{2019-09-25, 2019-09-26}");
+        int dateValue = date(2019, 9, 25);
 
         System.out.println(dspan.intersection(datespan1).toString());
         dspan.intersection(datespan1);
-        System.out.println(dspan.intersection(datespanset1).toString());
-        dspan.intersection(datespanset1);
-        System.out.println(dspan.intersection(dateset1).toString());
-        dspan.intersection(dateset1);
+        System.out.println(datespanset1.intersection(dspan).toString());
+        datespanset1.intersection(dspan);
+        System.out.println(dateset1.toSpanset().intersection(dspan).toString());
+        dateset1.toSpanset().intersection(dspan);
         System.out.println(dspan.intersection(dateValue).toString());
         dspan.intersection(dateValue);
     }
 
     @Test
     public void testUnion() throws Exception {
-        datespan datespan = new datespan("(2020-01-01, 2020-01-31)");
-        datespanset datespanset = new datespanset("{(2020-01-01, 2020-01-31), (2021-01-01, 2021-01-31)}");
-        dateset dateset = new dateset("{2020-01-01, 2020-01-31}");
-        LocalDate dateValue = LocalDate.of(2020, 1, 1);
+        DateSpan datespan = DateSpan.fromText("(2020-01-01, 2020-01-31)");
+        DateSpanSet datespanset = DateSpanSet.fromText("{(2020-01-01, 2020-01-31), (2021-01-01, 2021-01-31)}");
+        DateSet dateset = DateSet.fromText("{2020-01-01, 2020-01-31}");
+        int dateValue = date(2020, 1, 1);
 
         dspan.union(datespan);
-        dspan.union(datespanset);
-        dspan.union(dateset);
+        datespanset.union(dspan);
+        dateset.toSpanset().union(dspan);
         dspan.union(dateValue);
     }
 
     @Test
     public void testMinus() throws Exception {
-        datespan datespan = new datespan("(2020-01-01, 2020-01-31)");
-        datespanset datespanset = new datespanset("{(2020-01-01, 2020-01-31), (2021-01-01, 2021-01-31)}");
-        dateset dateset = new dateset("{2020-01-01, 2020-01-31}");
-        LocalDate dateValue = LocalDate.of(2020, 1, 1);
+        DateSpan datespan = DateSpan.fromText("(2020-01-01, 2020-01-31)");
+        DateSpanSet datespanset = DateSpanSet.fromText("{(2020-01-01, 2020-01-31), (2021-01-01, 2021-01-31)}");
+        DateSet dateset = DateSet.fromText("{2020-01-01, 2020-01-31}");
+        int dateValue = date(2020, 1, 1);
 
         System.out.println(dspan.minus(datespan));
         dspan.minus(datespan);
         System.out.println(dspan.minus(datespanset));
         dspan.minus(datespanset);
-        System.out.println(dspan.minus(dateset));
-        dspan.minus(dateset);
+        System.out.println(dateset.toSpanset().minus(dspan));
+        dateset.toSpanset().minus(dspan);
         System.out.println(dspan.minus(dateValue));
         dspan.minus(dateValue);
     }
@@ -311,11 +316,11 @@ class DateSpanTest {
     // Comparison Functions Tests
     @Test
     public void testCompareFunctions() throws Exception {
-        datespan otherSet = new datespan("(2020-01-01, 2020-01-31)");
+        DateSpan otherSet = DateSpan.fromText("(2020-01-01, 2020-01-31)");
 
-        assertTrue(dspan.is_before(otherSet));
-        assertTrue(dspan.is_over_or_before(otherSet));
-        assertFalse(dspan.is_over_or_after(otherSet));
-        assertFalse(dspan.is_after(otherSet));
+        assertTrue(dspan.left(otherSet));
+        assertTrue(dspan.overleft(otherSet));
+        assertFalse(dspan.overright(otherSet));
+        assertFalse(dspan.right(otherSet));
     }
 }

@@ -28,27 +28,32 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import java.lang.reflect.InvocationTargetException;
 import java.sql.SQLException;
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.stream.Stream;
 import functions.*;
 import org.junit.jupiter.params.provider.Arguments;
-import types.basic.tfloat.TFloatInst;
-import types.basic.tfloat.TFloatSeq;
-import types.basic.tfloat.TFloatSeqSet;
-import types.basic.tint.TInt;
-import types.basic.tint.TIntInst;
-import types.basic.tint.TIntSeq;
-import types.basic.tint.TIntSeqSet;
-import types.basic.tnumber.TNumber;
-import types.boxes.Box;
-import types.boxes.TBox;
-import types.collections.number.IntSpan;
-import types.collections.number.IntSpanSet;
-import types.collections.time.*;
-import types.temporal.TInterpolation;
-import types.temporal.Temporal;
+import types.IntSpan;
+import types.IntSpanSet;
+import types.MeosObject;
+import types.Set;
+import types.Span;
+import types.SpanSet;
+import types.TBox;
+import types.TFloat;
+import types.TFloatInst;
+import types.TFloatSeq;
+import types.TFloatSeqSet;
+import types.TInt;
+import types.TIntInst;
+import types.TIntSeq;
+import types.TIntSeqSet;
+import types.TNumber;
+import types.Temporal;
+import types.TsTzSet;
+import types.TsTzSpan;
+import types.TsTzSpanSet;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,12 +64,28 @@ public class TIntTest {
 
     static error_handler_fn errorHandler = new error_handler();
 
+    private static OffsetDateTime utc(int year, int month, int day) {
+        return OffsetDateTime.of(year, month, day, 0, 0, 0, 0, ZoneOffset.UTC);
+    }
+
+    /** The temporal integer of value "value" on the time frame of "base", a set, span or span set of timestamps. */
+    private static Temporal fromBaseTime(int value, MeosObject base) {
+        if (base instanceof TsTzSet) {
+            return TIntSeq.fromBaseTstzset(value, (Set) base);
+        } else if (base instanceof TsTzSpan) {
+            return TIntSeq.fromBaseTstzspan(value, (Span) base);
+        } else if (base instanceof TsTzSpanSet) {
+            return TIntSeqSet.fromBaseTstzspanset(value, (SpanSet) base);
+        }
+        throw new UnsupportedOperationException("Operation not supported with type " + base.getClass());
+    }
+
     private static Stream<Arguments> frombasetemporal() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TFloatInst("1.5@2019-09-01"), "TIntInst", TInterpolation.NONE),
-                Arguments.of(new TFloatSeq("[1.5@2019-09-01, 0.5@2019-09-02]"), "TIntSeq", TInterpolation.STEPWISE),
-                Arguments.of(new TFloatSeqSet("{[1.5@2019-09-01, 0.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TIntSeqSet", TInterpolation.STEPWISE)
+                Arguments.of(TFloat.fromText("1.5@2019-09-01"), "TIntInst", "None"),
+                Arguments.of(TFloat.fromText("[1.5@2019-09-01, 0.5@2019-09-02]"), "TIntSeq", "Step"),
+                Arguments.of(TFloat.fromText("{[1.5@2019-09-01, 0.5@2019-09-02],[1.5@2019-09-03, 1.5@2019-09-05]}"), "TIntSeqSet", "Step")
         );
     }
 
@@ -72,18 +93,18 @@ public class TIntTest {
     private static Stream<Arguments> frombasetime() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new tstzset("{2019-09-01, 2019-09-02}"), "TIntSeq", TInterpolation.DISCRETE),
-                Arguments.of(new tstzspan("[2019-09-01, 2019-09-02]"), "TIntSeq", TInterpolation.STEPWISE),
-                Arguments.of(new tstzspanset("{[2019-09-01, 2019-09-02],[2019-09-03, 2019-09-05]}"), "TIntSeqSet", TInterpolation.STEPWISE)
+                Arguments.of(TsTzSet.fromText("{2019-09-01, 2019-09-02}"), "TIntSeq", "Discrete"),
+                Arguments.of(TsTzSpan.fromText("[2019-09-01, 2019-09-02]"), "TIntSeq", "Step"),
+                Arguments.of(TsTzSpanSet.fromText("{[2019-09-01, 2019-09-02],[2019-09-03, 2019-09-05]}"), "TIntSeqSet", "Step")
         );
     }
 
 
     private static Stream<Arguments> fromstring() {
         return Stream.of(
-                Arguments.of("1@2019-09-01", "TIntInst", TInterpolation.NONE, "1@2019-09-01 00:00:00+00"),
-                Arguments.of("[1@2019-09-01, 2@2019-09-02]", "TIntSeq", TInterpolation.STEPWISE, "[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00]"),
-                Arguments.of("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}", "TIntSeqSet", TInterpolation.STEPWISE, "{[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00], [1@2019-09-03 00:00:00+00, 1@2019-09-05 00:00:00+00]}")
+                Arguments.of("1@2019-09-01", "TIntInst", "None", "1@2019-09-01 00:00:00+00"),
+                Arguments.of("[1@2019-09-01, 2@2019-09-02]", "TIntSeq", "Step", "[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00]"),
+                Arguments.of("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}", "TIntSeqSet", "Step", "{[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00], [1@2019-09-03 00:00:00+00, 1@2019-09-05 00:00:00+00]}")
         );
     }
 
@@ -92,18 +113,18 @@ public class TIntTest {
     private static Stream<Arguments> fromcopy() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst"),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq"),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet")
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst"),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq"),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet")
         );
     }
 
     private static Stream<Arguments> totfloat() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", "1@2019-09-01 00:00:00+00"),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", "Interp=Step;[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00]"),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", "Interp=Step;{[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00], [1@2019-09-03 00:00:00+00, 1@2019-09-05 00:00:00+00]}")
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", "1@2019-09-01 00:00:00+00"),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", "Interp=Step;[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00]"),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", "Interp=Step;{[1@2019-09-01 00:00:00+00, 2@2019-09-02 00:00:00+00], [1@2019-09-03 00:00:00+00, 1@2019-09-05 00:00:00+00]}")
         );
     }
 
@@ -112,18 +133,18 @@ public class TIntTest {
     private static Stream<Arguments> bounding() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new TBox("TBOXINT XT([1,1],[2019-09-01, 2019-09-01])")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new TBox("TBOXINT XT([1,2],[2019-09-01, 2019-09-02])")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new TBox("TBOXINT XT([1,2],[2019-09-01, 2019-09-05])"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TBox.fromText("TBOXINT XT([1,1],[2019-09-01, 2019-09-01])")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TBox.fromText("TBOXINT XT([1,2],[2019-09-01, 2019-09-02])")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TBox.fromText("TBOXINT XT([1,2],[2019-09-01, 2019-09-05])"))
         );
     }
 
     private static Stream<Arguments> interp() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", TInterpolation.NONE),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TInterpolation.STEPWISE),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TInterpolation.STEPWISE)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", "None"),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", "Step"),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", "Step")
         );
     }
 
@@ -131,9 +152,9 @@ public class TIntTest {
     private static Stream<Arguments> value_span() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new IntSpan(1, 1, true, true)),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new IntSpan(1, 2, true, true)),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new IntSpan(1, 2, true, true))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", IntSpan.make(1, 1, true, true)),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", IntSpan.make(1, 2, true, true)),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", IntSpan.make(1, 2, true, true))
         );
     }
 
@@ -141,9 +162,9 @@ public class TIntTest {
     private static Stream<Arguments> value_spans() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new IntSpanSet("{[1,1]}")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new IntSpanSet("{[1,2]}")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new IntSpanSet("{[1,2]}"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", IntSpanSet.fromText("{[1,1]}")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", IntSpanSet.fromText("{[1,2]}")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", IntSpanSet.fromText("{[1,2]}"))
         );
     }
 
@@ -151,9 +172,9 @@ public class TIntTest {
     private static Stream<Arguments> start_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 1),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1)
         );
     }
 
@@ -161,9 +182,9 @@ public class TIntTest {
     private static Stream<Arguments> end_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 1),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1)
         );
     }
 
@@ -171,9 +192,9 @@ public class TIntTest {
     private static Stream<Arguments> min_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 1),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1)
         );
     }
 
@@ -181,9 +202,9 @@ public class TIntTest {
     private static Stream<Arguments> max_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 2)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 1),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 2)
         );
     }
 
@@ -191,9 +212,9 @@ public class TIntTest {
     private static Stream<Arguments> time() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new tstzspanset("{[2019-09-01, 2019-09-01]}")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new tstzspanset("{[2019-09-01, 2019-09-02]}")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new tstzspanset("{[2019-09-01, 2019-09-02], [2019-09-03, 2019-09-05]}"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-01]}")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-02]}")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TsTzSpanSet.fromText("{[2019-09-01, 2019-09-02], [2019-09-03, 2019-09-05]}"))
         );
     }
 
@@ -201,18 +222,18 @@ public class TIntTest {
     private static Stream<Arguments> period() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new tstzspan("[2019-09-01, 2019-09-01]")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new tstzspan("[2019-09-01, 2019-09-02]")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new tstzspan("[2019-09-01, 2019-09-05]"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TsTzSpan.fromText("[2019-09-01, 2019-09-01]")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TsTzSpan.fromText("[2019-09-01, 2019-09-02]")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TsTzSpan.fromText("[2019-09-01, 2019-09-05]"))
         );
     }
 
     private static Stream<Arguments> num_instant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq",2),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 4)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 1),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq",2),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 4)
         );
     }
 
@@ -221,9 +242,9 @@ public class TIntTest {
     private static Stream<Arguments> start_instant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new TIntInst("1@2019-09-01")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq",new TIntInst("1@2019-09-01")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new TIntInst("1@2019-09-01"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TInt.fromText("1@2019-09-01")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq",TInt.fromText("1@2019-09-01")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TInt.fromText("1@2019-09-01"))
         );
     }
 
@@ -232,9 +253,9 @@ public class TIntTest {
     private static Stream<Arguments> end_instant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new TIntInst("1@2019-09-01")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq",new TIntInst("2@2019-09-02")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new TIntInst("1@2019-09-05"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TInt.fromText("1@2019-09-01")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq",TInt.fromText("2@2019-09-02")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TInt.fromText("1@2019-09-05"))
         );
     }
 
@@ -242,9 +263,9 @@ public class TIntTest {
     private static Stream<Arguments> max_instant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new TIntInst("1@2019-09-01")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq",new TIntInst("2@2019-09-02")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new TIntInst("2@2019-09-02"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TInt.fromText("1@2019-09-01")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq",TInt.fromText("2@2019-09-02")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TInt.fromText("2@2019-09-02"))
         );
     }
 
@@ -252,9 +273,9 @@ public class TIntTest {
     private static Stream<Arguments> instant_n() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), 0, new TIntInst("1@2019-09-01")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), 1,new TIntInst("2@2019-09-02")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), 2, new TIntInst("1@2019-09-03"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), 0, TInt.fromText("1@2019-09-01")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), 1,TInt.fromText("2@2019-09-02")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), 2, TInt.fromText("1@2019-09-03"))
         );
     }
 
@@ -263,9 +284,9 @@ public class TIntTest {
     private static Stream<Arguments> num_timestamps() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), 1, new TIntInst("1@2019-09-01")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), 2,new TIntInst("2@2019-09-02")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), 4, new TIntInst("1@2019-09-03"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), 1, TInt.fromText("1@2019-09-01")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), 2,TInt.fromText("2@2019-09-02")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), 4, TInt.fromText("1@2019-09-03"))
         );
     }
 
@@ -274,9 +295,9 @@ public class TIntTest {
     private static Stream<Arguments> start_timestamps() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), 1, LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), 2, LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), 4, LocalDateTime.of(2019, 9, 1, 0, 0,0))
+                Arguments.of(TInt.fromText("1@2019-09-01"), 1, utc(2019, 9, 1)),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), 2, utc(2019, 9, 1)),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), 4, utc(2019, 9, 1))
         );
     }
 
@@ -284,9 +305,9 @@ public class TIntTest {
     private static Stream<Arguments> end_timestamps() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), 1, LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), 2, LocalDateTime.of(2019, 9, 2, 0, 0,0)),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), 4, LocalDateTime.of(2019, 9, 5, 0, 0,0))
+                Arguments.of(TInt.fromText("1@2019-09-01"), 1, utc(2019, 9, 1)),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), 2, utc(2019, 9, 2)),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), 4, utc(2019, 9, 5))
         );
     }
 
@@ -294,9 +315,9 @@ public class TIntTest {
     private static Stream<Arguments> hash() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), 440045318, LocalDateTime.of(2019, 9, 1, 0, 0,0)),
-//                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), 3589664982l, LocalDateTime.of(2019, 9, 2, 0, 0,0)),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), -1633977015l, LocalDateTime.of(2019, 9, 5, 0, 0,0))
+                Arguments.of(TInt.fromText("1@2019-09-01"), 440045318, utc(2019, 9, 1)),
+//                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), 3589664982l, utc(2019, 9, 2)),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), -1633977015l, utc(2019, 9, 5))
         );
     }
 
@@ -304,9 +325,9 @@ public class TIntTest {
     private static Stream<Arguments> toinstant() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new TIntInst("1@2019-09-01")),
-                Arguments.of(new TIntSeq("[1@2019-09-01]"), "TIntSeq", new TIntInst("1@2019-09-01")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01]}"), "TIntSeqSet", new TIntInst("1@2019-09-01"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TInt.fromText("1@2019-09-01")),
+                Arguments.of(TInt.fromText("[1@2019-09-01]"), "TIntSeq", TInt.fromText("1@2019-09-01")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01]}"), "TIntSeqSet", TInt.fromText("1@2019-09-01"))
         );
     }
 
@@ -314,9 +335,9 @@ public class TIntTest {
     private static Stream<Arguments> tosequence() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", TInterpolation.NONE, new TIntSeq("[1@2019-09-01]")),
-//                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TInterpolation.DISCRETE, new TIntSeq("[1@2019-09-01, 2@2019-09-02]"))
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02]}"), "TIntSeqSet", TInterpolation.NONE, new TIntSeq("[1@2019-09-01, 2@2019-09-02]"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", interpType.INTERP_NONE, TInt.fromText("[1@2019-09-01]")),
+//                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", interpType.DISCRETE, TInt.fromText("[1@2019-09-01, 2@2019-09-02]"))
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02]}"), "TIntSeqSet", interpType.INTERP_NONE, TInt.fromText("[1@2019-09-01, 2@2019-09-02]"))
         );
     }
 
@@ -324,9 +345,9 @@ public class TIntTest {
     private static Stream<Arguments> tosequenceset() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", TInterpolation.NONE, new TIntSeqSet("{[1@2019-09-01]}"))
-//                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TInterpolation.STEPWISE, new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02]}"))
-//                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02]}"), "TIntSeqSet", TInterpolation.DISCRETE, new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02]}"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", interpType.INTERP_NONE, TInt.fromText("{[1@2019-09-01]}"))
+//                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", interpType.STEP, TInt.fromText("{[1@2019-09-01, 2@2019-09-02]}"))
+//                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02]}"), "TIntSeqSet", interpType.DISCRETE, TInt.fromText("{[1@2019-09-01, 2@2019-09-02]}"))
         );
     }
 
@@ -334,9 +355,9 @@ public class TIntTest {
     private static Stream<Arguments> insert() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new TIntSeq("{1@2019-09-03}"), new TIntSeq("{1@2019-09-01, 1@2019-09-03}")),
-                Arguments.of(new TIntSeq("{[1@2019-09-01, 2@2019-09-02]}"), "TIntSeq", new TIntSeq("[1@2019-09-03]"), new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02, 1@2019-09-03]}")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new TIntSeq("[1@2019-09-06]"), new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-06]}"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TInt.fromText("{1@2019-09-03}"), TInt.fromText("{1@2019-09-01, 1@2019-09-03}")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02]}"), "TIntSeq", TInt.fromText("[1@2019-09-03]"), TInt.fromText("{[1@2019-09-01, 2@2019-09-02, 1@2019-09-03]}")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TInt.fromText("[1@2019-09-06]"), TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-06]}"))
         );
     }
 
@@ -344,9 +365,9 @@ public class TIntTest {
     private static Stream<Arguments> update() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new TIntInst("2@2019-09-01"), new TIntInst("2@2019-09-01")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new TIntInst("2@2019-09-01"), new TIntSeqSet("{[2@2019-09-01], (1@2019-09-01, 2@2019-09-02]}")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new TIntInst("2@2019-09-01"), new TIntSeqSet("{[2@2019-09-01], (1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TInt.fromText("2@2019-09-01"), TInt.fromText("2@2019-09-01")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TInt.fromText("2@2019-09-01"), TInt.fromText("{[2@2019-09-01], (1@2019-09-01, 2@2019-09-02]}")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TInt.fromText("2@2019-09-01"), TInt.fromText("{[2@2019-09-01], (1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"))
         );
     }
 
@@ -354,8 +375,8 @@ public class TIntTest {
     private static Stream<Arguments> append_sequence() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new TIntSeq("[1@2019-09-03]"), new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02], [1@2019-09-03]}")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new TIntSeq("[1@2019-09-06]"), new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05],[1@2019-09-06]}"))
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TInt.fromText("[1@2019-09-03]"), TInt.fromText("{[1@2019-09-01, 2@2019-09-02], [1@2019-09-03]}")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TInt.fromText("[1@2019-09-06]"), TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05],[1@2019-09-06]}"))
         );
     }
 
@@ -363,9 +384,9 @@ public class TIntTest {
     private static Stream<Arguments> abs() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", new TIntInst("2@2019-09-01"), new TIntInst("2@2019-09-01")),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new TIntInst("2@2019-09-01"), new TIntSeqSet("{[2@2019-09-01], (1@2019-09-01, 2@2019-09-02]}")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new TIntInst("2@2019-09-01"), new TIntSeqSet("{[2@2019-09-01], (1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"))
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", TInt.fromText("2@2019-09-01"), TInt.fromText("2@2019-09-01")),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TInt.fromText("2@2019-09-01"), TInt.fromText("{[2@2019-09-01], (1@2019-09-01, 2@2019-09-02]}")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TInt.fromText("2@2019-09-01"), TInt.fromText("{[2@2019-09-01], (1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"))
         );
     }
 
@@ -373,8 +394,8 @@ public class TIntTest {
     private static Stream<Arguments> delta_value() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", new TIntInst("2@2019-09-01"), new TIntSeq("[1@2019-09-01, 1@2019-09-02)")),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", new TIntInst("2@2019-09-01"), new TIntSeqSet("{[1@2019-09-01, 1@2019-09-02),[0@2019-09-03, 0@2019-09-05)}"))
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", TInt.fromText("2@2019-09-01"), TInt.fromText("[1@2019-09-01, 1@2019-09-02)")),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", TInt.fromText("2@2019-09-01"), TInt.fromText("{[1@2019-09-01, 1@2019-09-02),[0@2019-09-03, 0@2019-09-05)}"))
         );
     }
 
@@ -383,12 +404,12 @@ public class TIntTest {
     private static Stream<Arguments> aEqual() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1, true ),
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 2, false ),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1, false ),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2, false ),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1, false),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 2, false)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 1, true ),
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 2, false ),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1, false ),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2, false ),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1, false),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 2, false)
         );
     }
 
@@ -397,12 +418,12 @@ public class TIntTest {
     private static Stream<Arguments> eEqual() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1, true ),
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 2, false ),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1, false ),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2, false ),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1, false),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 2, false)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 1, true ),
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 2, false ),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1, false ),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2, false ),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1, false),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 2, false)
         );
     }
 
@@ -411,12 +432,12 @@ public class TIntTest {
     private static Stream<Arguments> eGreaterThan() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 1, false ),
-                Arguments.of(new TIntInst("1@2019-09-01"), "TIntInst", 2, true ),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1, false ),
-                Arguments.of(new TIntSeq("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2, false ),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1, false),
-                Arguments.of(new TIntSeqSet("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 2, false)
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 1, false ),
+                Arguments.of(TInt.fromText("1@2019-09-01"), "TIntInst", 2, true ),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 1, false ),
+                Arguments.of(TInt.fromText("[1@2019-09-01, 2@2019-09-02]"), "TIntSeq", 2, false ),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 1, false),
+                Arguments.of(TInt.fromText("{[1@2019-09-01, 2@2019-09-02],[1@2019-09-03, 1@2019-09-05]}"), "TIntSeqSet", 2, false)
         );
     }
 
@@ -441,20 +462,20 @@ public class TIntTest {
 
     @ParameterizedTest(name="source={0}, type={1}, interpolation={2}")
     @MethodSource("frombasetime")
-    void testFromBaseTimeConstructor(Time source, String type, TInterpolation interpolation) throws InvocationTargetException, NoSuchMethodException, InstantiationException, IllegalAccessException {
+    void testFromBaseTimeConstructor(MeosObject source, String type, String interpolation) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TIntSeq") {
             System.out.println(source.toString());
-            TIntSeq ti = (TIntSeq)TInt.from_base_time(1, source, interpolation);
-            System.out.println(ti.to_string());
+            Temporal ti = fromBaseTime(1, source);
+            System.out.println(ti.toString());
             assertTrue(ti instanceof TIntSeq);
-            assertEquals(interpolation, ti.interpolation());
+            assertEquals(interpolation, ti.interp());
         } else if (type == "TIntSeqSet") {
             System.out.println(source.toString());
-            TIntSeqSet ti = (TIntSeqSet)TInt.from_base_time(1, source, interpolation);
-            System.out.println(ti.to_string());
+            Temporal ti = fromBaseTime(1, source);
+            System.out.println(ti.toString());
             assertTrue(ti instanceof TIntSeqSet);
-            assertEquals(interpolation, ti.interpolation());
+            assertEquals(interpolation, ti.interp());
         }
     }
 
@@ -462,25 +483,22 @@ public class TIntTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, interpolation={2}")
     @MethodSource("frombasetemporal")
-    void testFromBaseTemporalConstructor(Temporal source, String type, TInterpolation interpolation) {
+    void testFromBaseTemporalConstructor(Temporal source, String type, String interpolation) {
         //GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TIntInst"){
-            TIntInst ti = new TIntInst();
-            TIntInst new_ti = (TIntInst) ti.from_base_temporal(1,source,interpolation);
+            Temporal new_ti = TInt.fromBaseTemp(1,source);
             assertTrue(new_ti instanceof TIntInst);
-            assertEquals(new_ti.interpolation(), interpolation);
+            assertEquals(new_ti.interp(), interpolation);
         }
         else if (type == "TIntSeq") {
-            TIntSeq ti = new TIntSeq();
-            TIntSeq new_ti = (TIntSeq) ti.from_base_temporal(1,source,interpolation);
+            Temporal new_ti = TInt.fromBaseTemp(1,source);
             assertTrue(new_ti instanceof TIntSeq);
-            assertEquals(new_ti.interpolation(), interpolation);
+            assertEquals(new_ti.interp(), interpolation);
 
         } else if (type == "TIntSeqSet") {
-            TIntSeqSet ti = new TIntSeqSet();
-            TIntSeqSet new_ti = (TIntSeqSet) ti.from_base_temporal(1,source,interpolation);
+            Temporal new_ti = TInt.fromBaseTemp(1,source);
             assertTrue(new_ti instanceof TIntSeqSet);
-            assertEquals(new_ti.interpolation(), interpolation);
+            assertEquals(new_ti.interp(), interpolation);
         }
     }
 
@@ -489,25 +507,25 @@ public class TIntTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, interpolation={2}, expected={3}")
     @MethodSource("fromstring")
-    void testStringConstructor(String source, String type, TInterpolation interpolation, String expected) {
+    void testStringConstructor(String source, String type, String interpolation, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TIntInst"){
-            TIntInst tinst = new TIntInst(source);
+            TInt tinst = TInt.fromText(source);
             assertTrue(tinst instanceof TIntInst);
-            assertEquals(tinst.interpolation(), interpolation);
-            assertEquals(tinst.to_string(),expected);
+            assertEquals(tinst.interp(), interpolation);
+            assertEquals(tinst.toString(),expected);
         }
         else if (type == "TIntSeq") {
-            TIntSeq tinst = new TIntSeq(source);
+            TInt tinst = TInt.fromText(source);
             assertTrue(tinst instanceof TIntSeq);
-            assertEquals(tinst.interpolation(), interpolation);
-            assertEquals(tinst.to_string(),expected);
+            assertEquals(tinst.interp(), interpolation);
+            assertEquals(tinst.toString(),expected);
 
         } else if (type == "TIntSeqSet") {
-            TIntSeqSet tinst = new TIntSeqSet(source);
+            TInt tinst = TInt.fromText(source);
             assertTrue(tinst instanceof TIntSeqSet);
-            assertEquals(tinst.interpolation(), interpolation);
-            assertEquals(tinst.to_string(),expected);
+            assertEquals(tinst.interp(), interpolation);
+            assertEquals(tinst.toString(),expected);
         }
     }
 
@@ -520,15 +538,15 @@ public class TIntTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TIntInst"){
             TIntInst tb = (TIntInst)source.copy();
-            assertEquals(tb.to_string(),(((TIntInst) source).to_string()));
+            assertEquals(tb.toString(),(((TIntInst) source).toString()));
         }
         else if (type == "TIntSeq") {
             TIntSeq tb = (TIntSeq) source.copy();
-            assertEquals(tb.to_string(),(((TIntSeq) source).to_string()));
+            assertEquals(tb.toString(),(((TIntSeq) source).toString()));
 
         } else if (type == "TIntSeqSet") {
             TIntSeqSet tb = (TIntSeqSet) source.copy();
-            assertEquals(tb.to_string(),(((TIntSeqSet) source).to_string()));
+            assertEquals(tb.toString(),(((TIntSeqSet) source).toString()));
         }
     }
 
@@ -536,19 +554,19 @@ public class TIntTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, interpolation={2}, expected={3}")
     @MethodSource("fromstring")
-    void testString(String source, String type, TInterpolation interpolation, String expected) {
+    void testString(String source, String type, String interpolation, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TIntInst"){
-            TIntInst tinst = new TIntInst(source);
-            assertEquals(tinst.to_string(),expected);
+            TInt tinst = TInt.fromText(source);
+            assertEquals(tinst.toString(),expected);
         }
         else if (type == "TIntSeq") {
-            TIntSeq tinst = new TIntSeq(source);
-            assertEquals(tinst.to_string(),expected);
+            TInt tinst = TInt.fromText(source);
+            assertEquals(tinst.toString(),expected);
 
         } else if (type == "TIntSeqSet") {
-            TIntSeqSet tinst = new TIntSeqSet(source);
-            assertEquals(tinst.to_string(),expected);
+            TInt tinst = TInt.fromText(source);
+            assertEquals(tinst.toString(),expected);
         }
     }
 
@@ -558,16 +576,16 @@ public class TIntTest {
     void testToTfloat(TInt source, String type, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TIntInst"){
-            TFloatInst tinst = (TFloatInst) source.to_tfloat();
-            assertEquals(tinst.to_string(2),expected);
+            TFloatInst tinst = (TFloatInst) source.toTfloat();
+            assertEquals(tinst.asText(2),expected);
         }
         else if (type == "TIntSeq") {
-            TFloatSeq tinst = (TFloatSeq) source.to_tfloat();
-            assertEquals(tinst.to_string(15),expected);
+            TFloatSeq tinst = (TFloatSeq) source.toTfloat();
+            assertEquals(tinst.asText(15),expected);
 
         } else if (type == "TIntSeqSet") {
-            TFloatSeqSet tinst = (TFloatSeqSet) source.to_tfloat();
-            assertEquals(tinst.to_string(15),expected);
+            TFloatSeqSet tinst = (TFloatSeqSet) source.toTfloat();
+            assertEquals(tinst.asText(15),expected);
         }
     }
 
@@ -575,25 +593,25 @@ public class TIntTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("bounding")
-    void testBoundingBox(Temporal source, String type, Box expected) {
+    void testBoundingBox(Temporal source, String type, TBox expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.bounding_box().toString(),expected.to_period().toString());
+        assertEquals(source.toTstzspan().toString(),expected.toTstzspan().toString());
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("interp")
-    void testInterpolation(Temporal source, String type, TInterpolation expected) {
+    void testInterpolation(Temporal source, String type, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.interpolation(),expected);
+        assertEquals(source.interp(),expected);
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("value_span")
-    void testValueSpan(TInt source, String type, IntSpan expected) {
+    void testValueSpan(TInt source, String type, Span expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.value_span().toString(),expected.toString());
+        assertEquals(source.toSpan().toString(),expected.toString());
     }
 
 
@@ -601,7 +619,7 @@ public class TIntTest {
     @MethodSource("value_spans")
     void testValuesSpan(TInt source, String type, IntSpanSet expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.value_spans().toString(),expected.toString());
+        assertEquals(source.valuespans().toString(),expected.toString());
     }
 
 
@@ -609,7 +627,7 @@ public class TIntTest {
     @MethodSource("start_value")
     void testStart_value(TInt source, String type, int expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.start_value(),expected);
+        assertEquals(source.startValue(),expected);
     }
 
 
@@ -617,7 +635,7 @@ public class TIntTest {
     @MethodSource("end_value")
     void testEnd_value(TInt source, String type, int expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.end_value(),expected);
+        assertEquals(source.endValue(),expected);
     }
 
 
@@ -625,7 +643,7 @@ public class TIntTest {
     @MethodSource("min_value")
     void testMin_value(TInt source, String type, int expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.min_value(),expected);
+        assertEquals(source.minValue(),expected);
     }
 
 
@@ -633,13 +651,13 @@ public class TIntTest {
     @MethodSource("max_value")
     void testMax_value(TInt source, String type, int expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.max_value(),expected);
+        assertEquals(source.maxValue(),expected);
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("time")
-    void testTime(Temporal source, String type, tstzspanset expected) {
+    void testTime(Temporal source, String type, TsTzSpanSet expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         assertEquals(source.time().toString(),expected.toString());
     }
@@ -648,17 +666,17 @@ public class TIntTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("period")
-    void testtstzspan(Temporal source, String type, tstzspan expected) {
+    void testtstzspan(Temporal source, String type, TsTzSpan expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.period().toString(),expected.toString());
+        assertEquals(source.toTstzspan().toString(),expected.toString());
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, expected={2}")
     @MethodSource("period")
-    void testTimespan(Temporal source, String type, tstzspan expected) {
+    void testTimespan(Temporal source, String type, TsTzSpan expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.timespan().toString(),expected.toString());
+        assertEquals(source.toTstzspan().toString(),expected.toString());
     }
 
 
@@ -666,7 +684,7 @@ public class TIntTest {
     @MethodSource("num_instant")
     void testNumInstant(Temporal source, String type, int expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.num_instants(),expected);
+        assertEquals(source.numInstants(),expected);
     }
 
 
@@ -674,7 +692,7 @@ public class TIntTest {
     @MethodSource("start_instant")
     void testStartInstant(Temporal source, String type, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TIntInst)source.start_instant()).to_string(),((TIntInst)expected.start_instant()).to_string());
+        assertEquals(((TIntInst)source.startInstant()).toString(),((TIntInst)expected.startInstant()).toString());
     }
 
 
@@ -682,7 +700,7 @@ public class TIntTest {
     @MethodSource("end_instant")
     void testEndInstant(Temporal source, String type, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TIntInst)source.end_instant()).to_string(),((TIntInst)expected.end_instant()).to_string());
+        assertEquals(((TIntInst)source.endInstant()).toString(),((TIntInst)expected.endInstant()).toString());
     }
 
 
@@ -691,7 +709,7 @@ public class TIntTest {
     @MethodSource("start_instant")
     void testMinInstant(Temporal source, String type, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TIntInst)source.min_instant()).to_string(),((TIntInst)expected.min_instant()).to_string());
+        assertEquals(((TIntInst)source.minInstant()).toString(),((TIntInst)expected.minInstant()).toString());
     }
 
 
@@ -699,7 +717,7 @@ public class TIntTest {
     @MethodSource("max_instant")
     void testMaxInstant(Temporal source, String type, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TIntInst)source.max_instant()).to_string(),((TIntInst)expected.max_instant()).to_string());
+        assertEquals(((TIntInst)source.maxInstant()).toString(),((TIntInst)expected.maxInstant()).toString());
     }
 
 
@@ -708,7 +726,7 @@ public class TIntTest {
     @MethodSource("instant_n")
     void testInstant_n(Temporal source, int n, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TIntInst)source.instant_n(n)).to_string(),((TIntInst)expected).to_string());
+        assertEquals(((TIntInst)source.instantN(n + 1)).toString(),((TIntInst)expected).toString());
     }
 
 
@@ -716,31 +734,31 @@ public class TIntTest {
     @MethodSource("num_timestamps")
     void testNumTimestamps(Temporal source, int n, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.num_timestamps(),n);
+        assertEquals(source.numTimestamps(),n);
     }
 
 
     @ParameterizedTest(name ="source={0}, n={1}, expected={2}")
     @MethodSource("start_timestamps")
-    void testStartTimestamps(Temporal source, int n, LocalDateTime expected) {
+    void testStartTimestamps(Temporal source, int n, OffsetDateTime expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.start_timestamp(),expected);
+        assertEquals(source.startTimestamptz(),expected);
     }
 
 
     @ParameterizedTest(name ="source={0}, n={1}, expected={2}")
     @MethodSource("end_timestamps")
-    void testEndTimestamps(Temporal source, int n, LocalDateTime expected) {
+    void testEndTimestamps(Temporal source, int n, OffsetDateTime expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.end_timestamp(),expected);
+        assertEquals(source.endTimestamptz(),expected);
     }
 
 
     @ParameterizedTest(name ="source={0}, n={1}, expected={2}")
     @MethodSource("hash")
-    void testHash(Temporal source, long n, LocalDateTime expected) {
+    void testHash(Temporal source, long n, OffsetDateTime expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.hash(),n);
+        assertEquals((long) source.hash(),n);
     }
 
 
@@ -748,9 +766,9 @@ public class TIntTest {
     @MethodSource("toinstant")
     void testToinstant(Temporal source, String type, TIntInst expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TIntInst tmp = (TIntInst) source.to_instant();
+        Temporal tmp = source.asTinstant();
         assertTrue(tmp instanceof TIntInst);
-        assertEquals(tmp.to_string(),expected.to_string());
+        assertEquals(tmp.toString(),expected.toString());
 
     }
 
@@ -758,24 +776,23 @@ public class TIntTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, interp={2}, expected={3}")
     @MethodSource("tosequence")
-    void testTosequence(Temporal source, String type, TInterpolation interp, TIntSeq expected) {
+    void testTosequence(Temporal source, String type, interpType interp, TIntSeq expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        System.out.println(source.to_sequence(interp).start_timestamp());
-//        System.out.println(source.to_sequenceset(interp));
-        TIntSeq tmp = (TIntSeq) source.to_sequence(interp);
+        System.out.println(source.asTsequence(interp.getValue()).startTimestamptz());
+        Temporal tmp = source.asTsequence(interp.getValue());
         assertTrue(tmp instanceof TIntSeq);
-        assertEquals(tmp.to_string(),expected.to_string());
+        assertEquals(tmp.toString(),expected.toString());
     }
 
 
     @ParameterizedTest(name ="source={0}, type={1}, interp={2}, expected={3}")
     @MethodSource("tosequenceset")
-    void testTosequenceset(Temporal source, String type, TInterpolation interp, TIntSeqSet expected) {
+    void testTosequenceset(Temporal source, String type, interpType interp, TIntSeqSet expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        System.out.println(source.to_sequenceset(interp).start_timestamp());
-        TIntSeqSet tmp = (TIntSeqSet) source.to_sequenceset(interp);
+        System.out.println(source.asTsequenceset(interp.getValue()).startTimestamptz());
+        Temporal tmp = source.asTsequenceset(interp.getValue());
         assertTrue(tmp instanceof TIntSeqSet);
-        assertEquals(tmp.to_string(),expected.to_string());
+        assertEquals(tmp.toString(),expected.toString());
 
     }
 
@@ -783,18 +800,10 @@ public class TIntTest {
 
     @ParameterizedTest(name ="source={0}, type={1}, tseq={2}, expected={3}")
     @MethodSource("insert")
-    void testInsert(Temporal source, String type, TIntSeq tseq, Temporal expected) {
+    void testInsert(Temporal source, String type, Temporal tseq, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        if(type == "TIntInst"){
-            TIntInst tmp = (TIntInst) source.insert(tseq);
-            assertEquals(tmp.to_string(), ((TIntSeq)expected).to_string());
-        } else if (type == "TIntSeq") {
-            TIntSeq tmp = (TIntSeq) source.insert(tseq);
-            assertEquals(tmp.to_string(), ((TIntSeqSet)expected).to_string());
-        } else if (type == "TIntSeqSet") {
-            TIntSeqSet tmp = (TIntSeqSet) source.insert(tseq);
-            assertEquals(tmp.to_string(), ((TIntSeqSet)expected).to_string());
-        }
+        Temporal tmp = source.insert(tseq, true);
+        assertEquals(tmp.toString(), expected.toString());
     }
 
 
@@ -804,29 +813,16 @@ public class TIntTest {
     @MethodSource("update")
     void testUpdate(Temporal source, String type, TIntInst tseq, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        if(type == "TIntInst"){
-            TIntInst tmp = (TIntInst) source.update(tseq);
-            assertEquals(tmp.to_string(), ((TIntInst)expected).to_string());
-        } else if (type == "TIntSeq") {
-            TIntSeq tmp = (TIntSeq) source.update(tseq);
-            assertEquals(tmp.to_string(), ((TIntSeqSet)expected).to_string());
-        } else if (type == "TIntSeqSet") {
-            TIntSeqSet tmp = (TIntSeqSet) source.update(tseq);
-            assertEquals(tmp.to_string(), ((TIntSeqSet)expected).to_string());
-        }
+        Temporal tmp = source.update(tseq, true);
+        assertEquals(tmp.toString(), expected.toString());
     }
 
     @ParameterizedTest(name ="source={0}, type={1}, tseq={2}, expected={3}")
     @MethodSource("append_sequence")
     void testAppendSequence(Temporal source, String type, TIntSeq tseq, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        if (type == "TIntSeq") {
-            TIntSeq tmp = (TIntSeq) source.append_sequence(tseq);
-            assertEquals(tmp.to_string(), ((TIntSeqSet)expected).to_string());
-        } else if (type == "TIntSeqSet") {
-            TIntSeqSet tmp = (TIntSeqSet) source.append_sequence(tseq);
-            assertEquals(tmp.to_string(), ((TIntSeqSet)expected).to_string());
-        }
+        Temporal tmp = source.appendTsequence(tseq, false);
+        assertEquals(tmp.toString(), expected.toString());
     }
 
     @ParameterizedTest(name ="source={0}, type={1}, tseq={2}, expected={3}")
@@ -834,14 +830,14 @@ public class TIntTest {
     void testAbs(Temporal source, String type, TIntInst tseq, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TIntInst"){
-            TNumber tmp = ((TNumber) source).abs();
-            assertEquals(((TIntInst)tmp).to_string(), ((TIntInst)source).to_string());
+            Temporal tmp = ((TNumber) source).abs();
+            assertEquals(((TIntInst)tmp).toString(), ((TIntInst)source).toString());
         } else if (type == "TIntSeq") {
-            TNumber tmp = ((TNumber) source).abs();
-            assertEquals(((TIntSeq)tmp).to_string(), ((TIntSeq)source).to_string());
+            Temporal tmp = ((TNumber) source).abs();
+            assertEquals(((TIntSeq)tmp).toString(), ((TIntSeq)source).toString());
         } else if (type == "TIntSeqSet") {
-            TNumber tmp = ((TNumber) source).abs();
-            assertEquals(((TIntSeqSet)tmp).to_string(), ((TIntSeqSet)source).to_string());
+            Temporal tmp = ((TNumber) source).abs();
+            assertEquals(((TIntSeqSet)tmp).toString(), ((TIntSeqSet)source).toString());
         }
     }
 
@@ -851,14 +847,14 @@ public class TIntTest {
     void testDeltaValue(Temporal source, String type, TIntInst tseq, Temporal expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if(type == "TIntInst"){
-            TNumber tmp = ((TNumber) source).delta_value();
-            assertEquals(((TIntInst)tmp).to_string(), ((TIntInst)expected).to_string());
+            Temporal tmp = ((TNumber) source).deltaValue();
+            assertEquals(((TIntInst)tmp).toString(), ((TIntInst)expected).toString());
         } else if (type == "TIntSeq") {
-            TNumber tmp = ((TNumber) source).delta_value();
-            assertEquals(((TIntSeq)tmp).to_string(), ((TIntSeq)expected).to_string());
+            Temporal tmp = ((TNumber) source).deltaValue();
+            assertEquals(((TIntSeq)tmp).toString(), ((TIntSeq)expected).toString());
         } else if (type == "TIntSeqSet") {
-            TNumber tmp = ((TNumber) source).delta_value();
-            assertEquals(((TIntSeqSet)tmp).to_string(), ((TIntSeqSet)expected).to_string());
+            Temporal tmp = ((TNumber) source).deltaValue();
+            assertEquals(((TIntSeqSet)tmp).toString(), ((TIntSeqSet)expected).toString());
         }
     }
 
@@ -868,11 +864,10 @@ public class TIntTest {
     @MethodSource("aEqual")
     void testAlwaysEqual(Temporal source, String type, int arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        System.out.println(((TInt)source).never_not_equal(arg));
+        System.out.println(!(((TInt)source).eEqual(arg) > 0));
         System.out.println(expected);
-        assertEquals(((TInt)source).aEqual(arg),expected);
-//        assertEquals(((TInt)source).never_not_equal(arg),expected);
-        assertEquals(((TInt)source).eNotEqual(arg),! expected);
+        assertEquals(((TInt)source).aEqual(arg) > 0,expected);
+        assertEquals(((TInt)source).eNotEqual(arg) > 0,! expected);
     }
 
 
@@ -882,9 +877,7 @@ public class TIntTest {
     @MethodSource("eEqual")
     void testEverEqual(Temporal source, String type, int arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-//        assertEquals(((TInt)source).eEqual(arg),expected);
-        assertEquals(((TInt)source).aNotEqual(arg),!expected);
-//        assertEquals(((TInt)source).never_equal(arg),! expected);
+        assertEquals(((TInt)source).eNotEqual(arg) > 0,!expected);
     }
 
 
@@ -892,63 +885,66 @@ public class TIntTest {
     @MethodSource("eGreaterThan")
     void testEverGreater(Temporal source, String type, int arg, boolean expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TInt)source).aLessThan(arg),expected);
-        assertEquals(((TInt)source).never_greater_or_equal(arg),expected);
-        assertEquals(((TInt)source).eGreaterEqual(arg),! expected);
+        assertEquals(((TInt)source).aLessThan(arg) > 0,expected);
+        assertEquals(!(((TInt)source).eGreaterEqual(arg) > 0),expected);
+        assertEquals(((TInt)source).eGreaterEqual(arg) > 0,! expected);
     }
 
-
-    @org.junit.jupiter.api.Test
-    void testValueSet() {
-        GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals("{1, 2}", new TIntSeq("[1@2019-09-01, 2@2019-09-02]").value_set().toString());
-    }
 
 
     @org.junit.jupiter.api.Test
     void testValueSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        java.util.List<TNumber> fragments = new TIntSeq("[1@2019-09-01, 5@2019-09-02]").value_split(2, 0);
+        java.util.List<Temporal> fragments = ((TInt) TInt.fromText("[1@2019-09-01, 5@2019-09-02]"))
+            .valueSplit(2, 0, true);
         assertEquals(2, fragments.size());
-        assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)}", ((TInt) fragments.get(0)).to_string());
-        assertEquals("{[5@2019-09-02 00:00:00+00]}", ((TInt) fragments.get(1)).to_string());
+        assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)}", fragments.get(0).toString());
+        assertEquals("{[5@2019-09-02 00:00:00+00]}", fragments.get(1).toString());
     }
-
 
     @org.junit.jupiter.api.Test
     void testTimeSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TIntSeq source = new TIntSeq("[1@2019-09-01, 5@2019-09-03]");
+        Temporal source = TInt.fromText("[1@2019-09-01, 5@2019-09-03]");
+        OffsetDateTime start = source.startTimestamptz();
+        java.time.Duration nth = java.time.Duration.between(start, source.endTimestamptz()).dividedBy(2);
         for (java.util.List<Temporal> fragments : java.util.List.of(
-                source.time_split(java.time.Duration.ofDays(1), LocalDateTime.of(2019, 9, 1, 0, 0)),
-                source.time_split_n(2))) {
+                source.timeSplit(java.time.Duration.ofDays(1), OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC), true),
+                source.timeSplit(nth, start, true))) {
             // The upper border lies on a bucket boundary and, the border included, holds its
             // own fragment, so the fragments cover the whole value.
             assertEquals(3, fragments.size());
-            assertEquals("[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)", ((TInt) fragments.get(0)).to_string());
-            assertEquals("[1@2019-09-02 00:00:00+00, 1@2019-09-03 00:00:00+00)", ((TInt) fragments.get(1)).to_string());
-            assertEquals("[5@2019-09-03 00:00:00+00]", ((TInt) fragments.get(2)).to_string());
+            assertEquals("[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)", fragments.get(0).toString());
+            assertEquals("[1@2019-09-02 00:00:00+00, 1@2019-09-03 00:00:00+00)", fragments.get(1).toString());
+            assertEquals("[5@2019-09-03 00:00:00+00]", fragments.get(2).toString());
         }
     }
-
 
     @org.junit.jupiter.api.Test
     void testValueTimeSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TIntSeq source = new TIntSeq("[1@2019-09-01, 5@2019-09-03]");
+        TInt source = (TInt) TInt.fromText("[1@2019-09-01, 5@2019-09-03]");
         java.time.Duration day = java.time.Duration.ofDays(1);
-        for (LocalDateTime start : java.util.Arrays.asList(LocalDateTime.of(2019, 9, 1, 0, 0), null)) {
-            java.util.List<TNumber> fragments = source.value_time_split(day, 2, 0, start);
+        for (OffsetDateTime start : java.util.List.of(OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC),
+                OffsetDateTime.of(2000, 1, 3, 0, 0, 0, 0, ZoneOffset.UTC))) {
+            java.util.List<Temporal> fragments = source.valueTimeSplit(2, day, 0, start, true);
             assertEquals(3, fragments.size());
-            assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)}", ((TInt) fragments.get(0)).to_string());
-            assertEquals("{[1@2019-09-02 00:00:00+00, 1@2019-09-03 00:00:00+00)}", ((TInt) fragments.get(1)).to_string());
-            assertEquals("{[5@2019-09-03 00:00:00+00]}", ((TInt) fragments.get(2)).to_string());
+            assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)}", fragments.get(0).toString());
+            assertEquals("{[1@2019-09-02 00:00:00+00, 1@2019-09-03 00:00:00+00)}", fragments.get(1).toString());
+            assertEquals("{[5@2019-09-03 00:00:00+00]}", fragments.get(2).toString());
         }
-        java.util.List<TNumber> fragments = source.value_time_split(day, 2, 0, LocalDateTime.of(2019, 9, 1, 12, 0));
+        java.util.List<Temporal> fragments = source.valueTimeSplit(2, day, 0,
+            OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), true);
         assertEquals(4, fragments.size());
-        assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-01 12:00:00+00)}", ((TInt) fragments.get(0)).to_string());
-        assertEquals("{[1@2019-09-01 12:00:00+00, 1@2019-09-02 12:00:00+00)}", ((TInt) fragments.get(1)).to_string());
-        assertEquals("{[1@2019-09-02 12:00:00+00, 1@2019-09-03 00:00:00+00)}", ((TInt) fragments.get(2)).to_string());
-        assertEquals("{[5@2019-09-03 00:00:00+00]}", ((TInt) fragments.get(3)).to_string());
+        assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-01 12:00:00+00)}", fragments.get(0).toString());
+        assertEquals("{[1@2019-09-01 12:00:00+00, 1@2019-09-02 12:00:00+00)}", fragments.get(1).toString());
+        assertEquals("{[1@2019-09-02 12:00:00+00, 1@2019-09-03 00:00:00+00)}", fragments.get(2).toString());
+        assertEquals("{[5@2019-09-03 00:00:00+00]}", fragments.get(3).toString());
+    }
+
+    @org.junit.jupiter.api.Test
+    void testValueSet() {
+        GeneratedFunctions.meos_initialize_timezone("UTC");
+        assertEquals("{1, 2}", TInt.fromText("[1@2019-09-01, 2@2019-09-02]").valueset().toString());
     }
 }

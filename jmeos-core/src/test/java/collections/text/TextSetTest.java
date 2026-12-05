@@ -25,11 +25,10 @@
 
 package collections.text;
 
-import functions.GeneratedFunctions;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import types.collections.text.TextSet;
+import types.Set;
+import types.TextSet;
 import static org.junit.jupiter.api.Assertions.*;
 import utils.TestLogger;
 
@@ -39,26 +38,24 @@ import java.util.StringJoiner;
 
 @ExtendWith(TestLogger.class)
 public class TextSetTest {
-    public TextSet tset = new TextSet("{A, BB, ccc}");
-    public TextSet other = new TextSet("{2020-01-02 00:00:00+0, 2020-03-31 00:00:00+0}");
-    public TextSet other2 = new TextSet("{2020-05-02 00:00:00+0, 2020-08-28 00:00:00+0}");
+    public TextSet tset = TextSet.fromText("{A, BB, ccc}");
+    public TextSet other = TextSet.fromText("{2020-01-02 00:00:00+0, 2020-03-31 00:00:00+0}");
+    public TextSet other2 = TextSet.fromText("{2020-05-02 00:00:00+0, 2020-08-28 00:00:00+0}");
 
     public static void assertTextsetEquality(TextSet tset, List<String> elements){
-        assertEquals(tset.num_elements(),elements.size());
-        //assertEquals(set.element(),elements);
+        assertEquals(tset.numValues(),elements.size());
     }
 
     @Test
     public void testStringConstructor(){
-        //TextSet ttset = new TextSet("{A, BB, ccc}");
         assertTextsetEquality(tset, List.of("Hello", "World", "Java"));
     }
 
     @Test
     public void testAsHex(){
-        TextSet tset = new TextSet("{A, BB, ccc}");
-        String pr = tset.as_hexwkb();
-        TextSet ttp = new TextSet(GeneratedFunctions.set_from_hexwkb(pr));
+        TextSet tset = TextSet.fromText("{A, BB, ccc}");
+        String pr = tset.asHexWKB((byte) 0);
+        Set ttp = Set.fromHexWKB(pr);
     }
 
 
@@ -78,59 +75,54 @@ public class TextSetTest {
 
     @Test
     public void testNumElements(){
-        assertEquals(3,tset.num_elements());
+        assertEquals(3,tset.numValues());
     }
 
     @Test
     public void testStartElements(){
-        assertEquals("A",tset.start_element());
+        assertEquals("A",tset.startValue().out());
     }
 
     @Test
     public void testEndElements(){
-        assertEquals("ccc",tset.end_element());
+        assertEquals("ccc",tset.endValue().out());
     }
 
     @Test
     public void testElementN() throws Exception {
-        assertEquals("BB",tset.element_n(2));
+        assertEquals("BB",tset.valueN(2).out());
     }
-
-//    @Test
-//    public void testHash() throws Exception {
-//        assertEquals(3145376687l, tset.hash());
-//    }
 
     @Test
     public void testComparisons() throws Exception {
         assertFalse(other2.eq(other));
-        assertTrue(other2.notEquals(other));
-        assertFalse(other2.lessThan(other));
-        assertFalse(other2.lessThanOrEqual(other));
-        assertTrue(other2.greaterThan(other));
-        assertTrue(other2.greaterThanOrEqual(other));
+        assertTrue(other2.ne(other));
+        assertFalse(other2.lt(other));
+        assertFalse(other2.le(other));
+        assertTrue(other2.gt(other));
+        assertTrue(other2.ge(other));
     }
 
 
     @Test
     public void testIntersection() {
-        assertEquals(tset.intersection(new TextSet("{A}")).toString(),"{\"A\"}");
-        assertEquals(tset.intersection(new TextSet("{a, BB, ccc}")).toString(),"{\"BB\", \"ccc\"}");
+        assertEquals(tset.intersection(TextSet.fromText("{A}")).toString(),"{\"A\"}");
+        assertEquals(tset.intersection(TextSet.fromText("{a, BB, ccc}")).toString(),"{\"BB\", \"ccc\"}");
     }
 
 
     @Test
     public void testUnion() throws Exception {
-        assertEquals(tset.union(new TextSet("{A}")).toString(),"{\"A\", \"BB\", \"ccc\"}");
-        assertEquals(tset.union(new TextSet("{a, BB, ccc}")).toString(),"{\"A\", \"BB\", \"a\", \"ccc\"}");
+        assertEquals(tset.union(TextSet.fromText("{A}")).toString(),"{\"A\", \"BB\", \"ccc\"}");
+        assertEquals(tset.union(TextSet.fromText("{a, BB, ccc}")).toString(),"{\"A\", \"BB\", \"a\", \"ccc\"}");
     }
 
     /** A set built from a pointer is the set it points to, also to the methods of Set. */
     @Test
     public void testFromPointer(){
-        TextSet copy = new TextSet(tset.get_inner());
+        TextSet copy = new TextSet(tset.getInner());
         assertEquals(tset.toString(), copy.toString());
-        assertEquals(tset.num_elements(), copy.num_elements());
-        assertArrayEquals(tset.as_wkb(), copy.as_wkb());
+        assertEquals(tset.numValues(), copy.numValues());
+        assertArrayEquals(tset.asWKB((byte) 0), copy.asWKB((byte) 0));
     }
 }
