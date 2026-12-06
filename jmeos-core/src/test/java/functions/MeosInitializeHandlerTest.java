@@ -58,7 +58,7 @@ class MeosInitializeHandlerTest {
     @DisplayName("a MEOS error after an explicit meos_initialize reaches the caller")
     void errorSurfacesAfterExplicitInitialize() {
         GeneratedFunctions.meos_initialize();
-        MeosTextInputError e = assertThrows(MeosTextInputError.class,
+        MeosTextInputException e = assertThrows(MeosTextInputException.class,
                 () -> GeneratedFunctions.tgeompoint_in("garbage"));
         assertTrue(e.getMessage().contains("garbage"), e.getMessage());
     }
@@ -68,6 +68,6 @@ class MeosInitializeHandlerTest {
     void errorSurfacesAfterRepeatedInitialize() {
         GeneratedFunctions.meos_initialize();
         GeneratedFunctions.meos_initialize();
-        assertThrows(MeosTextInputError.class, () -> GeneratedFunctions.tgeompoint_in("garbage"));
+        assertThrows(MeosTextInputException.class, () -> GeneratedFunctions.tgeompoint_in("garbage"));
     }
 }

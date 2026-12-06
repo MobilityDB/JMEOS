@@ -130,8 +130,8 @@ class MeosExceptionTest {
     @Test
     @DisplayName("toString() reflects the concrete subclass name, not MeosException")
     void toStringUsesConcreteClassName() {
-        MeosException sub = new MeosInternalError("internal failure", 1);
-        assertTrue(sub.toString().startsWith("MeosInternalError"),
+        MeosException sub = new MeosInternalErrorException("internal failure", 1);
+        assertTrue(sub.toString().startsWith("MeosInternalErrorException"),
                 "toString() must use the concrete class name: " + sub.toString());
     }
 

@@ -318,6 +318,7 @@ public class FunctionsGenerator {
         Files.writeString(out, content);
         System.out.println("Written: " + out.toAbsolutePath());
         writeEnumClasses(out.getParent());
+        writeErrorTaxonomy(out.getParent(), errorCodes(root));
         System.out.println("=== Done ===");
     }
 
@@ -735,6 +736,141 @@ public class FunctionsGenerator {
         sb.append("\tpublic int getValue() {\n\t\treturn value;\n\t}\n");
         sb.append("}\n");
         return sb.toString();
+    }
+
+    // -------------------------------------------------------------------------
+    // The error taxonomy: an exception class per code MEOS raises with
+    // -------------------------------------------------------------------------
+
+    /**
+     * The parts of an error code read as an acronym, written in capitals: the ERROR_ACRONYMS of
+     * MEOS.NET's tools/objectgen.py, as they stand there.
+     */
+    static final Set<String> ERROR_ACRONYMS = Set.of("wkb", "mfjson", "geojson", "sql", "json");
+
+    /**
+     * The codes MEOS raises with, verbatim from its own enum, as the catalog's error contract
+     * states them ({@code objectModel.errors.codes}: name, value and meaning of each). A catalog
+     * stating none stops the generation.
+     */
+    static List<JsonNode> errorCodes(JsonNode root) {
+        JsonNode codes = root.path("objectModel").path("errors").path("codes");
+        if (!codes.isArray() || codes.isEmpty()) {
+            throw new IllegalStateException("the catalog states no objectModel.errors.codes");
+        }
+        List<JsonNode> list = new ArrayList<>();
+        codes.forEach(list::add);
+        return list;
+    }
+
+    /**
+     * The Java name of an error code: {@code MEOS_ERR_INVALID_ARG_VALUE} reads
+     * {@code InvalidArgValue}, {@code MEOS_ERR_MFJSON_INPUT} reads {@code MFJSONInput}, each part
+     * capitalized but those of {@link #ERROR_ACRONYMS}, written in capitals. The rule of
+     * error_member in MEOS.NET's tools/objectgen.py.
+     */
+    static String errorMember(String codeName) {
+        String bare = codeName.startsWith("MEOS_ERR_") ? codeName.substring("MEOS_ERR_".length())
+                : codeName.startsWith("MEOS_") ? codeName.substring("MEOS_".length()) : codeName;
+        StringBuilder sb = new StringBuilder();
+        for (String part : bare.toLowerCase(Locale.ROOT).split("_")) {
+            if (part.isEmpty()) {
+                continue;
+            }
+            sb.append(ERROR_ACRONYMS.contains(part) ? part.toUpperCase(Locale.ROOT)
+                    : Character.toUpperCase(part.charAt(0)) + part.substring(1));
+        }
+        return sb.toString();
+    }
+
+    /** The exception class of an error code: {@code Meos<member>Exception}. */
+    static String exceptionClass(JsonNode code) {
+        return "Meos" + errorMember(code.get("name").asText()) + "Exception";
+    }
+
+    /** The Java source of the exception every error MEOS raises is an instance of. */
+    static String exceptionBaseSource() {
+        return """
+                package functions;
+
+                /** An error MEOS raised, with the code it raised it with. */
+                public class MeosException extends RuntimeException {
+                \tprivate final int code;
+
+                \tpublic MeosException(String message, int code) {
+                \t\tsuper(message);
+                \t\tthis.code = code;
+                \t}
+
+                \t/** The code MEOS raised the error with, a value of {@link errorCode}. */
+                \tpublic int getCode() {
+                \t\treturn code;
+                \t}
+
+                \t@Override
+                \tpublic String toString() {
+                \t\treturn getClass().getSimpleName() + " (" + code + "): " + getMessage();
+                \t}
+                }
+                """;
+    }
+
+    /** The Java source of the exception of one error code, as exception_file of MEOS.NET writes it. */
+    static String exceptionSource(JsonNode code) {
+        String cls = exceptionClass(code);
+        return "package functions;\n\n"
+                + "/** " + code.path("meaning").asText() + " ({@code " + code.get("name").asText() + "}). */\n"
+                + "public class " + cls + " extends MeosException {\n"
+                + "\tpublic " + cls + "(String message, int code) {\n"
+                + "\t\tsuper(message, code);\n"
+                + "\t}\n"
+                + "}\n";
+    }
+
+    /**
+     * The Java source of the map from a code to its exception, as error_handling_file of MEOS.NET
+     * writes it: success raises nothing, and a code the catalog does not name is still an error MEOS
+     * raised, so it reaches the caller as the exception of the unspecified internal error (value 1)
+     * rather than being dropped.
+     */
+    static String errorsSource(List<JsonNode> codes) {
+        String unknown = codes.stream().filter(c -> c.get("value").asInt() == 1)
+                .map(FunctionsGenerator::exceptionClass).findFirst()
+                .orElseThrow(() -> new IllegalStateException("the catalog states no error code of value 1"));
+        StringBuilder sb = new StringBuilder("package functions;\n\n");
+        sb.append("/** Turns the code of an error MEOS reported into the exception of that code. */\n");
+        sb.append("final class MeosErrors {\n\n");
+        sb.append("\tprivate MeosErrors() {\n\t}\n\n");
+        sb.append("\t/** The exception of a code, or {@code null} for success. */\n");
+        sb.append("\tstatic MeosException exceptionFor(int code, String message) {\n");
+        sb.append("\t\treturn switch (code) {\n");
+        for (JsonNode c : codes) {
+            int value = c.get("value").asInt();
+            sb.append("\t\t\tcase ").append(value).append(" -> ")
+                    .append(value == 0 ? "null" : "new " + exceptionClass(c) + "(message, code)")
+                    .append(";  // ").append(c.get("name").asText()).append("\n");
+        }
+        sb.append("\t\t\tdefault -> new ").append(unknown).append("(message, code);\n");
+        sb.append("\t\t};\n\t}\n}\n");
+        return sb.toString();
+    }
+
+    /** Writes the error taxonomy beside the generated functions, as run_errors of MEOS.NET writes it. */
+    static void writeErrorTaxonomy(Path dir, List<JsonNode> codes) throws IOException {
+        Set<String> seen = new HashSet<>();
+        Files.writeString(dir.resolve("MeosException.java"), exceptionBaseSource());
+        for (JsonNode c : codes) {
+            if (c.get("value").asInt() == 0) {
+                continue;
+            }
+            String cls = exceptionClass(c);
+            if (!seen.add(cls)) {
+                throw new IllegalStateException("two error codes read " + cls + " in Java");
+            }
+            Files.writeString(dir.resolve(cls + ".java"), exceptionSource(c));
+        }
+        Files.writeString(dir.resolve("MeosErrors.java"), errorsSource(codes));
+        System.out.println("Exceptions written: " + seen.size() + " and MeosException");
     }
 
     private FunctionDef parseFunctionDef(JsonNode fn) {
