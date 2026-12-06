@@ -25,6 +25,8 @@
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.File;
 import java.io.IOException;
@@ -110,7 +112,39 @@ public class ObjectClassGenerator {
     private final Map<String, String> valueJava = new HashMap<>();
     private final List<String> deferred = new ArrayList<>();
 
+    /**
+     * The catalog with each member the object model gives a {@code readableName} ({@code everLessThan}
+     * on {@code eLessThan}, {@code temporalDwithin} on {@code tDwithin}) also stated under that name,
+     * so the class carries the method of each name, built as every member is built and overloaded with
+     * the members of its name. The catalog states the names (parser/readable.py of MEOS-API); the
+     * binding keeps no rule of its own, as #withReadableNames of MEOS.js's codegen/ObjectGenerator.ts
+     * reads them.
+     */
+    static JsonNode withReadableNames(JsonNode root) {
+        if (!(root instanceof ObjectNode) || !root.path("objectModel").path("classes").isObject()) {
+            return root;
+        }
+        ObjectNode copy = ((ObjectNode) root).deepCopy();
+        copy.path("objectModel").path("classes").forEach(spec -> {
+            for (String kind : new String[] {"methods", "operators"}) {
+                JsonNode members = spec.path(kind);
+                if (!members.isArray()) {
+                    continue;
+                }
+                List<JsonNode> readable = new ArrayList<>();
+                for (JsonNode e : members) {
+                    if (e.hasNonNull("readableName")) {
+                        readable.add(((ObjectNode) e.deepCopy()).put("ooName", e.path("readableName").asText()));
+                    }
+                }
+                ((ArrayNode) members).addAll(readable);
+            }
+        });
+        return copy;
+    }
+
     ObjectClassGenerator(JsonNode root) {
+        root = withReadableNames(root);
         this.root = root;
         for (JsonNode f : root.path("functions")) {
             functions.put(f.path("name").asText(), f);
