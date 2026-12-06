@@ -923,6 +923,18 @@ public class TFloatTest {
     }
 
 
+    /** The readable name of a comparison answers as its short name, as #testEverGreater reads aLessThan. */
+    @org.junit.jupiter.api.Test
+    void testReadableNames() {
+        GeneratedFunctions.meos_initialize_timezone("UTC");
+        TFloat t = TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]");
+        assertEquals(t.eLessThan(2.0), t.everLessThan(2.0));
+        assertEquals(1, t.everLessThan(2.0));
+        assertEquals(t.aLessThan(2.0), t.alwaysLessThan(2.0));
+        assertEquals(0, t.alwaysLessThan(2.0));
+        assertEquals(t.tEqual(1.5).out(15), t.temporalEqual(1.5).out(15));
+    }
+
     @org.junit.jupiter.api.Test
     void testValueSet() {
         GeneratedFunctions.meos_initialize_timezone("UTC");

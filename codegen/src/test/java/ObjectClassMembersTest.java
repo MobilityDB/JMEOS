@@ -113,7 +113,8 @@ class ObjectClassMembersTest {
             + " {\"function\": \"widget_merge\", \"ooName\": \"merge\"},"
             + " {\"function\": \"widget_parts\", \"ooName\": \"parts\"},"
             + " {\"function\": \"widget_split\", \"ooName\": \"split\"}], \"operators\": ["
-            + "{\"function\": \"add_widget_widget\", \"ooName\": \"add\", \"receiver\": \"left\"},"
+            + "{\"function\": \"add_widget_widget\", \"ooName\": \"add\", \"readableName\": \"plus\","
+            + " \"receiver\": \"left\"},"
             + " {\"function\": \"sub_float_widget\", \"ooName\": \"rsub\", \"receiver\": \"right\"}]},"
             + " \"Span\": {\"cType\": \"Span\", \"methods\": []},"
             + " \"Gadget\": {\"cType\": \"Gadget\", \"methods\": ["
@@ -149,6 +150,15 @@ class ObjectClassMembersTest {
         assertTrue(widget.contains("GeneratedFunctions.add_widget_widget(getInner(), w2.getInner())"), widget);
         assertTrue(widget.contains("public Widget rsub(double d) {"), widget);
         assertTrue(widget.contains("GeneratedFunctions.sub_float_widget(d, getInner())"), widget);
+    }
+
+    @Test
+    void aMemberWithAReadableNameIsAlsoAMethodOfThatName() {
+        // As #anOperatorReflectedOntoItsRightOperandTakesItThere: the readable name calls the
+        // function of the member it spells out, and a member without one has a single method.
+        assertTrue(widget.contains("public Widget plus(Widget w2) {"), widget);
+        assertEquals(2, widget.split("GeneratedFunctions.add_widget_widget\\(", -1).length - 1, widget);
+        assertEquals(1, widget.split("GeneratedFunctions.widget_scale\\(", -1).length - 1, widget);
     }
 
     @Test
