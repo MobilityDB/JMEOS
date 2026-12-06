@@ -60,7 +60,6 @@ class TsTzSpanTest {
 	private TsTzSpan tstzspan2 = TsTzSpan.fromText("[2019-09-08 02:03:00+0, 2019-09-10 02:03:00+0]");
 	private TsTzSpan p = TsTzSpan.fromText("(2020-01-01 00:00:00+0, 2020-01-31 00:00:00+0)");
 
-	static error_handler_fn errorHandler= new error_handler();
 
 	TsTzSpanTest() throws SQLException {
 	}

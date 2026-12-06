@@ -57,7 +57,6 @@ public class STBoxTest {
 	private STBox stbxt;
 	private STBox stbzt;
 
-	static error_handler_fn errorHandler = new error_handler();
 
     public STBoxTest() throws SQLException {
 		GeneratedFunctions.meos_initialize_timezone("UTC");

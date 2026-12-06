@@ -51,7 +51,6 @@ public class FloatSetTest {
 
 
     static Stream<Arguments> FloatSet_sources() throws SQLException {
-        error_handler_fn errorHandler = new error_handler();
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of(5.0, false ),
@@ -60,7 +59,6 @@ public class FloatSetTest {
     }
 
     static Stream<Arguments> FloatSet_distances() throws SQLException {
-        error_handler_fn errorHandler = new error_handler();
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of(5.0, 2.0 ),

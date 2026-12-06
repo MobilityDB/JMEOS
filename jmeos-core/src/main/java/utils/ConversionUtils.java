@@ -26,7 +26,6 @@
 package utils;
 
 import com.google.common.collect.BoundType;
-import functions.error_handler;
 import functions.GeneratedFunctions;
 import jnr.ffi.Memory;
 import jnr.ffi.Pointer;

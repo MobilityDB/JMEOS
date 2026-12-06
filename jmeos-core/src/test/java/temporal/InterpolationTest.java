@@ -39,7 +39,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class InterpolationTest {
 
-    error_handler_fn errorHandler = new error_handler();
 
     Stream<Arguments> TInterp() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");

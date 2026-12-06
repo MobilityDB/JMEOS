@@ -26,8 +26,6 @@
 package basic;
 
 import functions.GeneratedFunctions;
-import functions.error_handler;
-import functions.error_handler_fn;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,7 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DisplayName("Value at timestamp")
 class ValueAtTimestampTest {
 
-    static error_handler_fn errorHandler = new error_handler();
 
     @BeforeAll
     static void init() {
