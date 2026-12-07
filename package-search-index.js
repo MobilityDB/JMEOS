@@ -1,1 +1,1 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"functions"},{"l":"types"},{"l":"utils"},{"l":"utils.meosCatalog"}];updateSearchResults();
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"functions"},{"l":"types"},{"l":"utils"}];updateSearchResults();
