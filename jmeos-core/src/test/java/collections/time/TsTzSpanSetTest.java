@@ -78,7 +78,6 @@ class TsTzSpanSetTest {
 		};
 	}
 
-	static error_handler_fn errorHandler= new error_handler();
 	
 	private static Stream<Arguments> temporals_adjacent() {
 		GeneratedFunctions.meos_initialize_timezone("UTC");

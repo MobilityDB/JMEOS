@@ -81,7 +81,6 @@ public class TTextTest {
         }
         return null;
     }
-    static error_handler_fn errorHandler = new error_handler();
     
     static Stream<Arguments> TText_string_constructor() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");

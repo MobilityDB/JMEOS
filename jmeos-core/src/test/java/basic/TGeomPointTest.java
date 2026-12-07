@@ -66,7 +66,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class TGeomPointTest {
 
 
-    static error_handler_fn errorHandler = new error_handler();
 
     private static Stream<Arguments> fromtemporal() {
         GeneratedFunctions.meos_initialize_timezone("UTC");

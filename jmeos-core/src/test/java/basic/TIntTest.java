@@ -62,7 +62,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(TestLogger.class)
 public class TIntTest {
 
-    static error_handler_fn errorHandler = new error_handler();
 
     private static OffsetDateTime utc(int year, int month, int day) {
         return OffsetDateTime.of(year, month, day, 0, 0, 0, 0, ZoneOffset.UTC);

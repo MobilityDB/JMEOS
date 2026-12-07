@@ -59,7 +59,6 @@ class TsTzSetTest {
     TsTzSetTest() throws SQLException {
     }
 
-    static error_handler_fn errorHandler = new error_handler();
 
     private static Stream<Arguments> times() {
         GeneratedFunctions.meos_initialize_timezone("UTC");

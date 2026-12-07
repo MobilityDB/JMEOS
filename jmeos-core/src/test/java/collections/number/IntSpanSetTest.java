@@ -49,7 +49,6 @@ public class IntSpanSetTest {
     public IntSpanSet intSpanSet = IntSpanSet.fromText("{[8, 9], [11, 12]}");
 
     static Stream<Arguments> IntSpan_sources() throws SQLException {
-        error_handler_fn errorHandler = new error_handler();
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of("(7, 10)", 8, 10, true, false),
@@ -58,7 +57,6 @@ public class IntSpanSetTest {
     }
 
     static Stream<Arguments> IntSpan_mulsources() throws SQLException {
-        error_handler_fn errorHandler = new error_handler();
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of("7", "10", 7, 10),
@@ -68,7 +66,6 @@ public class IntSpanSetTest {
     }
 
     static Stream<Arguments> Bound_sources() throws SQLException {
-        error_handler_fn errorHandler = new error_handler();
         GeneratedFunctions.meos_initialize_timezone("UTC");
         return Stream.of(
                 Arguments.of(true,true),

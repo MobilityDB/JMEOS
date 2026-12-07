@@ -59,7 +59,6 @@ class DateSpanTest {
         dspan2 = DateSpan.fromText("[2019-09-08, 2019-09-10)");
     }
 
-    static error_handler_fn errorHandler = new error_handler();
 
     /** The MEOS {@code DateADT} of a date, the representation of a date in the generated classes. */
     private static int date(int year, int month, int day) {

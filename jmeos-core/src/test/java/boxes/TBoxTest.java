@@ -52,7 +52,6 @@ import static org.junit.jupiter.api.Assertions.*;
 @ExtendWith(TestLogger.class)
 class TBoxTest {
 
-    static error_handler_fn errorHandler = new error_handler();
 
     /** The time box of a set, span or span set of timestamps, as the hand {@code TBox.from_time}. */
     private static TBox fromTime(MeosObject t) throws Exception {

@@ -59,7 +59,6 @@ public class TBoolTest {
     TBool tbss = TBool.fromText("{[True@2019-09-01, False@2019-09-02],[True@2019-09-03, True@2019-09-05]}");
 
 
-    static error_handler_fn errorHandler = new error_handler();
 
     private static OffsetDateTime utc(int year, int month, int day) {
         return OffsetDateTime.of(year, month, day, 0, 0, 0, 0, ZoneOffset.UTC);

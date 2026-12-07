@@ -27,8 +27,6 @@ package collections.time;
 
 import functions.GeneratedFunctions;
 
-import functions.error_handler;
-import functions.error_handler_fn;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import types.DateSet;
@@ -47,7 +45,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 @ExtendWith(TestLogger.class)
 class DateSetOperationsTest {
 
-    static error_handler_fn errorHandler = new error_handler();
 
     DateSetOperationsTest() throws SQLException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
