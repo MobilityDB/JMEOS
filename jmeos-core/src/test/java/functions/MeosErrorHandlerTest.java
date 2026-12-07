@@ -107,7 +107,7 @@ class MeosErrorHandlerTest {
         @Order(1)
         @DisplayName("NOTICE level does not throw")
         void noticeLevelDoesNotThrow() {
-            HANDLER.apply(MeosErrorHandler.NOTICE, MeosErrorHandler.MEOS_ERR_TEXT_INPUT, "notice msg");
+            HANDLER.apply(MeosErrorHandler.NOTICE, errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "notice msg");
             assertDoesNotThrow(MeosErrorHandler::checkError);
         }
 
@@ -115,7 +115,7 @@ class MeosErrorHandlerTest {
         @Order(2)
         @DisplayName("WARNING level does not throw")
         void warningLevelDoesNotThrow() {
-            HANDLER.apply(MeosErrorHandler.WARNING, MeosErrorHandler.MEOS_ERR_TEXT_INPUT, "warning msg");
+            HANDLER.apply(MeosErrorHandler.WARNING, errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "warning msg");
             assertDoesNotThrow(MeosErrorHandler::checkError);
         }
 
@@ -123,7 +123,7 @@ class MeosErrorHandlerTest {
         @Order(3)
         @DisplayName("ERROR level throws")
         void errorLevelThrows() {
-            HANDLER.apply(MeosErrorHandler.ERROR, MeosErrorHandler.MEOS_ERR_TEXT_INPUT, "error msg");
+            HANDLER.apply(MeosErrorHandler.ERROR, errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "error msg");
             assertThrows(MeosException.class, MeosErrorHandler::checkError);
         }
 
@@ -131,7 +131,7 @@ class MeosErrorHandlerTest {
         @Order(4)
         @DisplayName("Unknown level throws as fallback")
         void unknownLevelThrows() {
-            HANDLER.apply(99, MeosErrorHandler.MEOS_ERR_TEXT_INPUT, "unknown level");
+            HANDLER.apply(99, errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "unknown level");
             assertThrows(MeosException.class, MeosErrorHandler::checkError);
         }
     }
@@ -155,7 +155,7 @@ class MeosErrorHandlerTest {
     @Order(11)
     @DisplayName("State is reset after checkError() throws (no double exception)")
     void stateResetAfterThrow() {
-        HANDLER.apply(MeosErrorHandler.ERROR, MeosErrorHandler.MEOS_ERR_TEXT_INPUT, "first error");
+        HANDLER.apply(MeosErrorHandler.ERROR, errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "first error");
         assertThrows(MeosException.class, MeosErrorHandler::checkError);
         // Second call must not throw: state was cleared by the first throw
         assertDoesNotThrow(MeosErrorHandler::checkError);
@@ -169,239 +169,61 @@ class MeosErrorHandlerTest {
     @Order(12)
     @DisplayName("Exception carries the original message and code")
     void exceptionCarriesMessageAndCode() {
-        MeosException ex = error(MeosErrorHandler.MEOS_ERR_TEXT_INPUT, "my specific message");
+        MeosException ex = error(errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "my specific message");
         assertEquals("my specific message", ex.getMessage());
-        assertEquals(MeosErrorHandler.MEOS_ERR_TEXT_INPUT, ex.getCode());
+        assertEquals(errorCode.MEOS_ERR_TEXT_INPUT.getValue(), ex.getCode());
     }
 
     // =========================================================================
-    // 5. Code → exception subclass mapping
+    // 5. Code → exception class mapping
     // =========================================================================
 
     @Nested
-    @DisplayName("Code → exception subclass mapping")
+    @DisplayName("Code → exception class mapping")
     class CodeMappingTest {
 
-        // Internal branch
-
         @Test
-        @DisplayName("code 1 → MeosInternalError")
-        void code1() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_INTERNAL_ERROR, "internal");
-            assertInstanceOf(MeosInternalError.class, ex);
-            assertInstanceOf(MeosInternalError.class, ex);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
+        @DisplayName("every code but success raises an exception of its own, directly a MeosException")
+        void everyCodeHasItsOwnException() {
+            java.util.Set<Class<?>> seen = new java.util.HashSet<>();
+            for (errorCode c : errorCode.values()) {
+                if (c.getValue() == 0) {
+                    continue;
+                }
+                MeosException ex = error(c.getValue(), c.name());
+                assertEquals(MeosException.class, ex.getClass().getSuperclass(), c.name());
+                assertEquals(c.getValue(), ex.getCode(), c.name());
+                assertEquals(c.name(), ex.getMessage());
+                assertTrue(seen.add(ex.getClass()), c.name() + " shares its exception with another code");
+            }
         }
 
         @Test
-        @DisplayName("code 2 → MeosInternalTypeError")
-        void code2() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_INTERNAL_TYPE_ERROR, "type error");
-            assertInstanceOf(MeosInternalTypeError.class, ex);
-            assertInstanceOf(MeosInternalError.class,     ex);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
+        @DisplayName("an exception is named after its code, acronyms in capitals")
+        void exceptionNamedAfterItsCode() {
+            assertInstanceOf(MeosInternalErrorException.class,
+                    error(errorCode.MEOS_ERR_INTERNAL_ERROR.getValue(), "internal"));
+            assertInstanceOf(MeosInvalidArgValueException.class,
+                    error(errorCode.MEOS_ERR_INVALID_ARG_VALUE.getValue(), "bad arg value"));
+            assertInstanceOf(MeosFeatureNotSupportedException.class,
+                    error(errorCode.MEOS_ERR_FEATURE_NOT_SUPPORTED.getValue(), "not supported"));
+            assertInstanceOf(MeosMFJSONInputException.class,
+                    error(errorCode.MEOS_ERR_MFJSON_INPUT.getValue(), "bad mfjson"));
+            assertInstanceOf(MeosTextInputException.class,
+                    error(errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "bad text"));
+            assertInstanceOf(MeosWKBInputException.class,
+                    error(errorCode.MEOS_ERR_WKB_INPUT.getValue(), "bad wkb"));
+            assertInstanceOf(MeosGEOJSONOutputException.class,
+                    error(errorCode.MEOS_ERR_GEOJSON_OUTPUT.getValue(), "geojson out error"));
         }
 
         @Test
-        @DisplayName("code 3 → MeosValueOutOfRangeError")
-        void code3() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_VALUE_OUT_OF_RANGE, "out of range");
-            assertInstanceOf(MeosValueOutOfRangeError.class, ex);
-            assertInstanceOf(MeosInternalError.class,        ex);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        @Test
-        @DisplayName("code 4 → MeosDivisionByZeroError")
-        void code4() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_DIVISION_BY_ZERO, "div zero");
-            assertInstanceOf(MeosDivisionByZeroError.class, ex);
-            assertInstanceOf(MeosInternalError.class,       ex);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        @Test
-        @DisplayName("code 5 → MeosMemoryAllocError")
-        void code5() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_MEMORY_ALLOC_ERROR, "alloc failed");
-            assertInstanceOf(MeosMemoryAllocError.class, ex);
-            assertInstanceOf(MeosInternalError.class,    ex);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        @Test
-        @DisplayName("code 6 → MeosAggregationError")
-        void code6() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_AGGREGATION_ERROR, "agg error");
-            assertInstanceOf(MeosAggregationError.class, ex);
-            assertInstanceOf(MeosInternalError.class,    ex);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        @Test
-        @DisplayName("code 7 → MeosDirectoryError")
-        void code7() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_DIRECTORY_ERROR, "dir error");
-            assertInstanceOf(MeosDirectoryError.class, ex);
-            assertInstanceOf(MeosInternalError.class,  ex);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        @Test
-        @DisplayName("code 8 → MeosFileError")
-        void code8() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_FILE_ERROR, "file error");
-            assertInstanceOf(MeosFileError.class,    ex);
-            assertInstanceOf(MeosInternalError.class, ex);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        // Argument branch
-
-        @Test
-        @DisplayName("code 10 → MeosInvalidArgError")
-        void code10() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_INVALID_ARG, "invalid arg");
-            assertInstanceOf(MeosInvalidArgError.class,  ex);
-            assertInstanceOf(MeosArgumentError.class,    ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        @Test
-        @DisplayName("code 11 → MeosInvalidArgTypeError")
-        void code11() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_INVALID_ARG_TYPE, "bad arg type");
-            assertInstanceOf(MeosInvalidArgTypeError.class, ex);
-            assertInstanceOf(MeosArgumentError.class,       ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        @Test
-        @DisplayName("code 12 → MeosInvalidArgValueError")
-        void code12() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_INVALID_ARG_VALUE, "bad arg value");
-            assertInstanceOf(MeosInvalidArgValueError.class, ex);
-            assertInstanceOf(MeosArgumentError.class,        ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        // Feature not supported
-
-        @Test
-        @DisplayName("code 13 → MeosFeatureNotSupported")
-        void code13() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_FEATURE_NOT_SUPPORTED, "not supported");
-            assertInstanceOf(MeosFeatureNotSupported.class, ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
-        }
-
-        // I/O branch
-
-        @Test
-        @DisplayName("code 20 → MeosMfJsonInputError")
-        void code20() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_MFJSON_INPUT, "bad mfjson");
-            assertInstanceOf(MeosMfJsonInputError.class, ex);
-            assertInstanceOf(MeosIoError.class,          ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-        }
-
-        @Test
-        @DisplayName("code 21 → MeosMfJsonOutputError")
-        void code21() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_MFJSON_OUTPUT, "mfjson out error");
-            assertInstanceOf(MeosMfJsonOutputError.class, ex);
-            assertInstanceOf(MeosIoError.class,           ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-        }
-
-        @Test
-        @DisplayName("code 22 → MeosTextInputError")
-        void code22() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_TEXT_INPUT, "bad text");
-            assertInstanceOf(MeosTextInputError.class, ex);
-            assertInstanceOf(MeosIoError.class,        ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-        }
-
-        @Test
-        @DisplayName("code 23 → MeosTextOutputError")
-        void code23() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_TEXT_OUTPUT, "text out error");
-            assertInstanceOf(MeosTextOutputError.class, ex);
-            assertInstanceOf(MeosIoError.class,         ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-        }
-
-        @Test
-        @DisplayName("code 24 → MeosWkbInputError")
-        void code24() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_WKB_INPUT, "bad wkb");
-            assertInstanceOf(MeosWkbInputError.class, ex);
-            assertInstanceOf(MeosIoError.class,       ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-        }
-
-        @Test
-        @DisplayName("code 25 → MeosWkbOutputError")
-        void code25() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_WKB_OUTPUT, "wkb out error");
-            assertInstanceOf(MeosWkbOutputError.class, ex);
-            assertInstanceOf(MeosIoError.class,        ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-        }
-
-        @Test
-        @DisplayName("code 26 → MeosGeoJsonInputError")
-        void code26() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_GEOJSON_INPUT, "bad geojson");
-            assertInstanceOf(MeosGeoJsonInputError.class, ex);
-            assertInstanceOf(MeosIoError.class,           ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-        }
-
-        @Test
-        @DisplayName("code 27 → MeosGeoJsonOutputError")
-        void code27() {
-            MeosException ex = error(MeosErrorHandler.MEOS_ERR_GEOJSON_OUTPUT, "geojson out error");
-            assertInstanceOf(MeosGeoJsonOutputError.class, ex);
-            assertInstanceOf(MeosIoError.class,            ex);
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-        }
-
-        // Unknown code --> fallback
-
-        @Test
-        @DisplayName("unknown code → fallback MeosException (not a subclass)")
+        @DisplayName("a code the catalog does not name raises the unspecified internal error")
         void unknownCodeFallback() {
             MeosException ex = error(999, "unknown error code");
-            assertEquals(MeosException.class, ex.getClass(),
-                    "Unknown code must fall back to the base MeosException, not a subclass");
+            assertEquals(MeosInternalErrorException.class, ex.getClass());
             assertEquals(999, ex.getCode());
-            assertFalse(ex instanceof MeosInternalError);
-            assertFalse(ex instanceof MeosArgumentError);
-            assertFalse(ex instanceof MeosIoError);
+            assertEquals("unknown error code", ex.getMessage());
         }
     }
 }

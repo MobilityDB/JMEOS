@@ -146,11 +146,29 @@ class FunctionsGeneratorTest {
         return (String) sanitizeParamName.invoke(generator, name);
     }
 
+    /**
+     * A catalog with the error contract every catalog states, so a fixture naming only the
+     * functions it tests is still one the generator reads whole.
+     */
+    static String withErrorContract(String json) throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        com.fasterxml.jackson.databind.node.ObjectNode root =
+                (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(json);
+        if (root.path("objectModel").path("errors").isMissingNode()) {
+            root.withObject("/objectModel").set("errors", mapper.readTree("""
+                    {"codes": [{"name": "MEOS_SUCCESS", "value": 0, "meaning": "Successful operation"},
+                               {"name": "MEOS_ERR_INTERNAL_ERROR", "value": 1,
+                                "meaning": "Unspecified internal error"}]}
+                    """));
+        }
+        return mapper.writeValueAsString(root);
+    }
+
     /** Runs the generator with a JSON string and returns the generated file. */
     private String generateFromJson(String json) throws Exception {
         Path input  = tempDir.resolve("input.json");
         Path output = tempDir.resolve("out/GeneratedFunctions.java");
-        Files.writeString(input, json);
+        Files.writeString(input, withErrorContract(json));
         run.invoke(generator, input.toString(), output.toString());
         return Files.readString(output);
     }
@@ -591,14 +609,14 @@ class FunctionsGeneratorTest {
         @DisplayName("run writes each enum beside the generated functions")
         void runWritesEnumFiles() throws Exception {
             Path input = tempDir.resolve("idl.json");
-            Files.writeString(input, """
+            Files.writeString(input, withErrorContract("""
                 {"families": [],"enums": [{"name": "IndexSearchOp", "file": "meos.h", "family": "CORE",
                             "values": [{"name": "INDEX_OVERLAPS", "value": 0},
                                        {"name": "INDEX_ADJACENT", "value": 20}]},
                            {"name": "SkipListType", "file": "meos_internal.h", "family": "CORE",
                             "values": [{"name": "TIMESTAMPTZ", "value": 0}]}],
                  "functions": []}
-                """);
+                """));
             Path out = tempDir.resolve("functions/GeneratedFunctions.java");
             run.invoke(generator, input.toString(), out.toString());
             Path written = tempDir.resolve("functions/IndexSearchOp.java");
@@ -1300,7 +1318,7 @@ class FunctionsGeneratorTest {
         // Helper: writes JSON to a temp file and returns its path as String
         private String writeJson(String json) throws IOException {
             Path p = tempDir.resolve("h-" + System.nanoTime() + ".json");
-            Files.writeString(p, json);
+            Files.writeString(p, withErrorContract(json));
             return p.toString();
         }
     }
@@ -1552,6 +1570,89 @@ class FunctionsGeneratorTest {
             String out = generateFromJson(catalog(returning("temporal_copy", "Temporal *",
                     "\"ownership\": \"caller\","), ""));
             assertTrue(out.contains("java.lang.ref.Reference.reachabilityFence(temp);"), out);
+        }
+    }
+
+    // =========================================================================
+    // The error taxonomy: an exception class per code of the catalog
+    // =========================================================================
+
+    /**
+     * The tests of the error taxonomy, built as #EnumClassTests tests the enums: the source of one
+     * class, then what run writes. The rule under test is error_member of MEOS.NET's
+     * tools/objectgen.py, which #errorMember restates.
+     */
+    @Nested
+    @DisplayName("error taxonomy")
+    class ErrorTaxonomyTests {
+
+        private JsonNode code(String name, int value, String meaning) throws Exception {
+            return new ObjectMapper().readTree("{\"name\": \"" + name + "\", \"value\": " + value
+                    + ", \"meaning\": \"" + meaning + "\"}");
+        }
+
+        @Test
+        @DisplayName("a code reads as its parts capitalized, the acronyms of MEOS.NET in capitals")
+        void errorMemberRule() {
+            assertEquals("InvalidArgValue", FunctionsGenerator.errorMember("MEOS_ERR_INVALID_ARG_VALUE"));
+            assertEquals("MFJSONInput", FunctionsGenerator.errorMember("MEOS_ERR_MFJSON_INPUT"));
+            assertEquals("GEOJSONOutput", FunctionsGenerator.errorMember("MEOS_ERR_GEOJSON_OUTPUT"));
+            assertEquals("WKBInput", FunctionsGenerator.errorMember("MEOS_ERR_WKB_INPUT"));
+            assertEquals("NonNumericSQLJSONItem",
+                    FunctionsGenerator.errorMember("MEOS_ERR_NON_NUMERIC_SQL_JSON_ITEM"));
+            assertEquals("InternalError", FunctionsGenerator.errorMember("MEOS_ERR_INTERNAL_ERROR"));
+            assertEquals("Success", FunctionsGenerator.errorMember("MEOS_SUCCESS"));
+        }
+
+        @Test
+        @DisplayName("the exception of a code extends MeosException and states its meaning")
+        void exceptionSource() throws Exception {
+            String src = FunctionsGenerator.exceptionSource(code("MEOS_ERR_TEXT_INPUT", 22, "Text input error"));
+            assertTrue(src.startsWith("package functions;"));
+            assertTrue(src.contains("/** Text input error ({@code MEOS_ERR_TEXT_INPUT}). */"), src);
+            assertTrue(src.contains("public class MeosTextInputException extends MeosException {"), src);
+            assertTrue(src.contains("public MeosTextInputException(String message, int code) {"), src);
+        }
+
+        @Test
+        @DisplayName("success maps to no exception, a code to its own, any other to the internal error")
+        void errorsSource() throws Exception {
+            String src = FunctionsGenerator.errorsSource(java.util.List.of(
+                    code("MEOS_SUCCESS", 0, "Successful operation"),
+                    code("MEOS_ERR_INTERNAL_ERROR", 1, "Unspecified internal error"),
+                    code("MEOS_ERR_WKB_INPUT", 24, "WKB input error")));
+            assertTrue(src.contains("case 0 -> null;  // MEOS_SUCCESS"), src);
+            assertTrue(src.contains("case 1 -> new MeosInternalErrorException(message, code);"), src);
+            assertTrue(src.contains("case 24 -> new MeosWKBInputException(message, code);"), src);
+            assertTrue(src.contains("default -> new MeosInternalErrorException(message, code);"), src);
+        }
+
+        @Test
+        @DisplayName("a catalog stating no error contract stops the generation")
+        void noErrorContractStops() throws Exception {
+            JsonNode root = new ObjectMapper().readTree("{\"functions\": []}");
+            assertThrows(IllegalStateException.class, () -> FunctionsGenerator.errorCodes(root));
+        }
+
+        @Test
+        @DisplayName("run writes MeosException, an exception per code but success, and MeosErrors")
+        void runWritesTaxonomy() throws Exception {
+            Path out = tempDir.resolve("tax/functions/GeneratedFunctions.java");
+            Path input = tempDir.resolve("tax.json");
+            Files.writeString(input, """
+                {"families": [], "functions": [],
+                 "objectModel": {"errors": {"codes": [
+                   {"name": "MEOS_SUCCESS", "value": 0, "meaning": "Successful operation"},
+                   {"name": "MEOS_ERR_INTERNAL_ERROR", "value": 1, "meaning": "Unspecified internal error"},
+                   {"name": "MEOS_ERR_MFJSON_INPUT", "value": 20, "meaning": "MFJSON input error"}]}}}
+                """);
+            run.invoke(generator, input.toString(), out.toString());
+            Path dir = out.getParent();
+            assertTrue(Files.exists(dir.resolve("MeosException.java")));
+            assertTrue(Files.exists(dir.resolve("MeosInternalErrorException.java")));
+            assertTrue(Files.exists(dir.resolve("MeosMFJSONInputException.java")));
+            assertTrue(Files.exists(dir.resolve("MeosErrors.java")));
+            assertFalse(Files.exists(dir.resolve("MeosSuccessException.java")));
         }
     }
 }

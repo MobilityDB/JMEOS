@@ -88,7 +88,7 @@ class ErrorHandlerRegistrationTest {
     void errorSurfacesAfterCollection() {
         WeakReference<error_handler_fn> ref = registerUnreferencedHandler();
         collect(ref);
-        MeosTextInputError e = assertThrows(MeosTextInputError.class,
+        MeosTextInputException e = assertThrows(MeosTextInputException.class,
                 () -> GeneratedFunctions.tgeompoint_in("garbage"));
         assertTrue(e.getMessage().contains("garbage"), e.getMessage());
     }
