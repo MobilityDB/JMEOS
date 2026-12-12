@@ -1045,16 +1045,14 @@ def _arg(m, sql, p, jt, name, temps):
 # keeps NO_ANSWER_TEST: a signed number answering a negative one (the three-valued predicates, the
 # measures and the distances), a cell identifier answering 0. An SRID answering SRID_INVALID has no
 # test here: the catalog's macros state no value for SRID_INVALID, defined as an expression.
-_NO_ANSWER_TEST = {'negative': '_r < 0', 'zero': '_r == 0'}
-
-
 def _null_guard(f, jt):
-    """The statement returning NULL where MEOS has no answer for a by-value result, or None, read off
-    #_NO_ANSWER_TEST; the statements are those #_ret returns."""
-    test = _NO_ANSWER_TEST.get((f.get('shape') or {}).get('noAnswer'))
+    """The statement returning NULL where MEOS has no answer for a by-value result, or None: the
+    comparison and evaluated value the catalog states in shape.noAnswerTest; the statements are
+    those #_ret returns."""
+    test = (f.get('shape') or {}).get('noAnswerTest')
     if test is None or jt not in ('int', 'long', 'short', 'double'):
         return None
-    return [f'if ({test}) return null;']
+    return [f"if (_r {test['op']} {test['value']}) return null;"]
 
 
 def _ret(m, sql, f, jt, outs):
