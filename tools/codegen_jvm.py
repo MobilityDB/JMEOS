@@ -1040,26 +1040,21 @@ def _arg(m, sql, p, jt, name, temps):
     return None
 
 
-# The by-value guards a PG wrapper returns NULL on, as the catalog states them
-# (`shape.nullableResult`, read from the wrapper's `if (<guard>) PG_RETURN_NULL();`), each as the
-# Java test of `_r`. No JMEOS generator read the field before; this is the map MobilityDuck's
-# generator keeps as SCALAR_NULL_GUARD, beside the three-valued branch of #_ret. The distance
-# sentinel of distance_sentinel is the maximum of the type the C function answers in.
-_SENTINEL_GUARD = {'if (result == DBL_MAX)': 'max',
-                   'if (datum_eq(result, distance_sentinel(basetype), basetype))': 'max',
-                   'if (result < 0)': 'neg'}
-_JAVA_MAX = {'int': 'Integer.MAX_VALUE', 'long': 'Long.MAX_VALUE', 'double': 'Double.MAX_VALUE'}
+# The Java test on the by-value result `_r` under which a MEOS function has no answer, by the
+# encoding the catalog states for it (`shape.noAnswer`), as MobilityDuck's tools/codegen_duck_udfs.py
+# keeps NO_ANSWER_TEST: a signed number answering a negative one (the three-valued predicates, the
+# measures and the distances), a cell identifier answering 0. An SRID answering SRID_INVALID has no
+# test here: the catalog's macros state no value for SRID_INVALID, defined as an expression.
+_NO_ANSWER_TEST = {'negative': '_r < 0', 'zero': '_r == 0'}
 
 
 def _null_guard(f, jt):
-    """The statement returning NULL where the PG wrapper does for a by-value result, or None; the
-    statements are those #_ret returns."""
-    kind = _SENTINEL_GUARD.get((f.get('shape') or {}).get('nullableResult'))
-    if kind == 'max' and jt in _JAVA_MAX:
-        return [f'if (_r == {_JAVA_MAX[jt]}) return null;']
-    if kind == 'neg' and jt in ('int', 'long', 'short'):
-        return ['if (_r < 0) return null;']
-    return None
+    """The statement returning NULL where MEOS has no answer for a by-value result, or None, read off
+    #_NO_ANSWER_TEST; the statements are those #_ret returns."""
+    test = _NO_ANSWER_TEST.get((f.get('shape') or {}).get('noAnswer'))
+    if test is None or jt not in ('int', 'long', 'short', 'double'):
+        return None
+    return [f'if ({test}) return null;']
 
 
 def _ret(m, sql, f, jt, outs):
