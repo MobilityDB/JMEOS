@@ -1137,15 +1137,19 @@ public class ObjectClassGenerator {
      * Every aggregate of the catalog over the values of the class, as {@code classgen.py}'s
      * {@code aggregates}: a static method named as the catalog names the aggregate ({@code altSqlName},
      * else {@code sqlName}) that threads the transition over the values from a {@code NULL} state into
-     * the final function, which frees the state; {@code null} for no values.
+     * the final function, which frees the state; {@code null} for no values. An aggregate the catalog
+     * states without a final function ({@code extent}) answers its state, as PostgreSQL answers an
+     * aggregate with no FINALFUNC and as {@code classgen.py}'s {@code aggregates} does: the value the
+     * transition returns.
      */
     private List<Method> aggregates(String cls, Set<String> generated) {
         List<Method> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (JsonNode agg : root.path("aggregates")) {
             JsonNode f = functions.get(agg.path("transition").path("meos").asText(""));
-            JsonNode fin = functions.get(agg.path("final").path("meos").asText(""));
-            if (f == null || fin == null || f.path("params").size() < 2) {
+            String finName = agg.path("final").path("meos").asText("");
+            JsonNode fin = functions.get(finName);
+            if (f == null || (!finName.isEmpty() && fin == null) || f.path("params").size() < 2) {
                 continue;
             }
             if (!cls.equals(aggregateClass(agg, f.path("params").get(1), generated))) {
@@ -1158,8 +1162,9 @@ public class ObjectClassGenerator {
             String where = cls + "." + name;
             String v = isByValue(cls) ? "_v.value()" : "_v.getInner()";
             Call c = call(f, List.of("_state", v), -1, null, generated, where);
-            String[] ans = c == null ? null : answer(fin, "GeneratedFunctions." + fin.path("name").asText()
-                    + "(_state)", generated, true);
+            String[] ans = c == null ? null
+                    : fin == null ? answer(f, "_state", generated, true)
+                    : answer(fin, "GeneratedFunctions." + fin.path("name").asText() + "(_state)", generated, true);
             if (c == null || ans == null) {
                 deferred.add(where + " — aggregate " + f.path("name").asText());
                 continue;
