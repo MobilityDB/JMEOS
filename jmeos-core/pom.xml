@@ -13,6 +13,14 @@
         JMEOS is a Java library allowing MobilityDB users to perform MEOS native operations on MobilityDB data types using JAVA.
     </description>
 
+    <licenses>
+        <license>
+            <name>PostgreSQL</name>
+            <url>https://opensource.org/license/postgresql</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>

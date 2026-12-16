@@ -9,6 +9,14 @@
     <version>1.4.0</version>
     <packaging>pom</packaging>
 
+    <licenses>
+        <license>
+            <name>PostgreSQL</name>
+            <url>https://opensource.org/license/postgresql</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
