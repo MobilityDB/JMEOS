@@ -318,6 +318,7 @@ public class FunctionsGenerator {
         Files.writeString(out, content);
         System.out.println("Written: " + out.toAbsolutePath());
         writeEnumClasses(out.getParent());
+        writeCallbackInterfaces(out.getParent(), root);
         writeErrorTaxonomy(out.getParent(), errorCodes(root));
         System.out.println("=== Done ===");
     }
@@ -686,6 +687,46 @@ public class FunctionsGenerator {
             }
         }
         System.out.println("Enums written: " + written + " of " + enumDefs.size());
+    }
+
+    /**
+     * Writes the interface of each callback the binding passes as a typed Java object
+     * ({@link #CALLBACK_TYPES}), from the catalog's {@code callbacks} entry: its return type and
+     * its parameters in order, under the names the catalog gives them. A typed callback the
+     * catalog does not state stops the generation.
+     */
+    private void writeCallbackInterfaces(Path dir, JsonNode root) throws IOException {
+        Map<String, JsonNode> stated = new HashMap<>();
+        for (JsonNode c : root.path("callbacks")) {
+            stated.put(c.get("name").asText(), c);
+        }
+        for (String name : new TreeSet<>(CALLBACK_TYPES)) {
+            JsonNode c = stated.get(name);
+            if (c == null) {
+                throw new IllegalStateException("the catalog states no callback " + name);
+            }
+            Files.writeString(dir.resolve(name + ".java"), callbackSource(c));
+        }
+    }
+
+    /** The jnr-ffi interface of one catalog callback: one {@code @Delegate} method, apply. */
+    String callbackSource(JsonNode c) {
+        String name = c.get("name").asText();
+        StringBuilder sb = new StringBuilder("package functions;\n\n");
+        sb.append("import jnr.ffi.annotations.Delegate;\n\n");
+        sb.append("/** {@code ").append(name).append("} as {@code ")
+                .append(c.path("file").asText("meos.h")).append("} declares it. */\n");
+        sb.append("public interface ").append(name).append(" {\n");
+        sb.append("\t@Delegate\n\t").append(mapCTypeToJava(c.get("returnType").get("c").asText()))
+                .append(" apply(");
+        JsonNode params = c.get("params");
+        for (int i = 0; i < params.size(); i++) {
+            JsonNode prm = params.get(i);
+            sb.append(i == 0 ? "" : ", ").append(mapCTypeToJava(prm.get("cType").asText()))
+                    .append(" ").append(prm.get("name").asText());
+        }
+        sb.append(");\n}\n");
+        return sb.toString();
     }
 
     /** Whether the enum belongs to the public surface this run generates. */

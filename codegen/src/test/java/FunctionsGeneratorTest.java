@@ -147,7 +147,8 @@ class FunctionsGeneratorTest {
     }
 
     /**
-     * A catalog with the error contract every catalog states, so a fixture naming only the
+     * A catalog with the error contract every catalog states, its codes and its error_handler_fn
+     * callback, so a fixture naming only the
      * functions it tests is still one the generator reads whole.
      */
     static String withErrorContract(String json) throws IOException {
@@ -159,6 +160,20 @@ class FunctionsGeneratorTest {
                     {"codes": [{"name": "MEOS_SUCCESS", "value": 0, "meaning": "Successful operation"},
                                {"name": "MEOS_ERR_INTERNAL_ERROR", "value": 1,
                                 "meaning": "Unspecified internal error"}]}
+                    """));
+        }
+        com.fasterxml.jackson.databind.node.ArrayNode callbacks = root.withArray("callbacks");
+        boolean handler = false;
+        for (JsonNode c : callbacks) {
+            handler |= "error_handler_fn".equals(c.path("name").asText());
+        }
+        if (!handler) {
+            callbacks.add(mapper.readTree("""
+                    {"name": "error_handler_fn", "file": "meos.h",
+                     "returnType": {"c": "void", "canonical": "void"},
+                     "params": [{"name": "arg0", "cType": "int", "canonical": "int"},
+                                {"name": "arg1", "cType": "int", "canonical": "int"},
+                                {"name": "arg2", "cType": "const char *", "canonical": "const char *"}]}
                     """));
         }
         return mapper.writeValueAsString(root);
@@ -271,6 +286,32 @@ class FunctionsGeneratorTest {
             JsonNode root = new ObjectMapper().readTree("{\"callbacks\": [{\"name\": \"meos_free_fn\"}]}");
             reflect("collectTypedefs", JsonNode.class).invoke(generator, root);
             assertEquals("Pointer", mapJava("meos_free_fn"));
+        }
+
+        @Test
+        @DisplayName("a callback bound to an interface is written from its catalog signature")
+        void callbackInterfaceFromCatalog() throws Exception {
+            JsonNode c = new ObjectMapper().readTree("""
+                    {"name": "error_handler_fn", "file": "meos.h",
+                     "returnType": {"c": "void", "canonical": "void"},
+                     "params": [{"name": "arg0", "cType": "int", "canonical": "int"},
+                                {"name": "arg1", "cType": "int", "canonical": "int"},
+                                {"name": "arg2", "cType": "const char *", "canonical": "const char *"}]}""");
+            String src = generator.callbackSource(c);
+            assertTrue(src.contains("public interface error_handler_fn {"));
+            assertTrue(src.contains("@Delegate"));
+            assertTrue(src.contains("void apply(int arg0, int arg1, String arg2);"));
+        }
+
+        @Test
+        @DisplayName("a typed callback the catalog does not state stops the generation")
+        void typedCallbackNotStatedStops() throws Exception {
+            JsonNode root = new ObjectMapper().readTree("{\"callbacks\": []}");
+            java.lang.reflect.InvocationTargetException e = assertThrows(
+                    java.lang.reflect.InvocationTargetException.class,
+                    () -> reflect("writeCallbackInterfaces", java.nio.file.Path.class, JsonNode.class)
+                            .invoke(generator, java.nio.file.Files.createTempDirectory("cb"), root));
+            assertTrue(e.getCause().getMessage().contains("states no callback error_handler_fn"));
         }
 
         @Test
@@ -1639,13 +1680,13 @@ class FunctionsGeneratorTest {
         void runWritesTaxonomy() throws Exception {
             Path out = tempDir.resolve("tax/functions/GeneratedFunctions.java");
             Path input = tempDir.resolve("tax.json");
-            Files.writeString(input, """
+            Files.writeString(input, withErrorContract("""
                 {"families": [], "functions": [],
                  "objectModel": {"errors": {"codes": [
                    {"name": "MEOS_SUCCESS", "value": 0, "meaning": "Successful operation"},
                    {"name": "MEOS_ERR_INTERNAL_ERROR", "value": 1, "meaning": "Unspecified internal error"},
                    {"name": "MEOS_ERR_MFJSON_INPUT", "value": 20, "meaning": "MFJSON input error"}]}}}
-                """);
+                """));
             run.invoke(generator, input.toString(), out.toString());
             Path dir = out.getParent();
             assertTrue(Files.exists(dir.resolve("MeosException.java")));
