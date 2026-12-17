@@ -1,28 +1,21 @@
 # JMEOS generation
 
-JMEOS is the Java binding of MEOS, a projection of the MEOS-API catalog `meos-idl.json`, as every
-MobilityDB binding is: the catalog is the one place a MEOS header is parsed. The rule every binding
-follows is stated in MobilityDB's
-[generation plan](https://github.com/MobilityDB/MobilityDB/blob/master/doc/contributing/generation/BINDINGS.md);
-this document states how JMEOS and the JVM engines built on it follow each part of it.
+JMEOS is a projection of the MEOS-API catalog (`meos-idl.json`), derived from MobilityDB master.
+This document states the rule every MobilityDB binding follows, as MobilityDB's
+[`doc/contributing/generation/BINDINGS.md`](https://github.com/MobilityDB/MobilityDB/blob/master/doc/contributing/generation/BINDINGS.md)
+writes it, and how JMEOS and the JVM engines built on it meet each part of it.
 
-## The catalog
+## The generators
 
-`tools/regen-from-catalog.sh` stages the catalog at `codegen/input/meos-idl.json` and libmeos at
-`jmeos-core/src/libmeos.so`, both derived from one MobilityDB commit by MEOS-API's `provision-meos`
-action, CI's from MobilityDB master. Neither is committed.
-
-## What is generated
-
-- **The FFI**, `codegen/src/main/java/FunctionsGenerator.java`: `functions.GeneratedFunctions`, a
-  JNR binding of every catalog function by its symbol, written into `target/generated-sources/` at
+- `codegen/src/main/java/FunctionsGenerator.java` writes the flat layer, `functions.GeneratedFunctions`:
+  a JNR binding of every catalog function by its symbol, written into `target/generated-sources/` at
   `generate-sources`.
-- **The object layer**, `codegen/src/main/java/ObjectClassGenerator.java`, run by
-  `jmeos-core/pom.xml`: the package `types`, a class for every class of the object model with the
-  readers and writers of its type, its `toString`, and its `objectModel` methods, operators and
-  aggregates under their `ooName`, and `types.MeosFactory`, which answers a pointer of a temporal
-  value, a set, a span or a span set as the class of the type its header carries.
-- **The surfaces of the JVM engines**, `tools/codegen_jvm.py`, which each engine stages from this
+- `codegen/src/main/java/ObjectClassGenerator.java`, run by `jmeos-core/pom.xml`, writes the object
+  layer, the package `types`: a class for every class of the object model with the readers and
+  writers of its type, its `toString`, and its `objectModel` methods, operators and aggregates under
+  their `ooName`, and `types.MeosFactory`, which answers a pointer of a temporal value, a set, a span
+  or a span set as the class of the type its header carries.
+- `tools/codegen_jvm.py` writes the surfaces of the JVM engines, which each engine stages from this
   repository and runs at its own `generate-sources`: the `MeosOps*` facades of MobilityFlink and
   MobilityKafka (`--engine flink`, `--engine kafka`) and the typed SQL surfaces of MobilityFlink and
   MobilitySpark (`--engine flink-sql`, `--engine spark-sql`), calling `GeneratedFunctions`.
@@ -31,28 +24,36 @@ action, CI's from MobilityDB master. Neither is committed.
   a name missing from a ledger fails the generation. An entry the facades carry again fails it too;
   an entry the SQL surfaces reach again is reported, to be removed with `--rebaseline`.
   `tools/check_owned_names.py` refuses a SQL name Spark or Flink owns.
+- `tools/regen-from-catalog.sh` stages the catalog at `codegen/input/meos-idl.json` and libmeos at
+  `jmeos-core/src/libmeos.so`, both derived from one MobilityDB commit by MEOS-API's `provision-meos`
+  action, CI's from MobilityDB master, neither of them committed; it builds `jar/JMEOS.jar` and runs
+  the suite against that libmeos:
 
-## The rule
+  ```console
+  CATALOG=<meos-idl.json> LIBMEOS=<libmeos.so> tools/regen-from-catalog.sh
+  ```
 
-1. **Every catalog function of an enabled family is bound.** `GeneratedFunctions` binds every catalog
-   function of an enabled family, through JNR by its symbol, with no list of headers.
-2. **Two layers.** `GeneratedFunctions` is the low-level layer and binds the internal functions too;
-   the object layer and the engines' surfaces leave out the `meos_internal` group.
+  A JVM engine refreshes against MobilityDB master with its own `tools/refresh-from-master.sh`, which
+  builds this jar and stages `tools/codegen_jvm.py` and its ledgers through MEOS-API's
+  `refresh-binding.sh`.
+
+## The rule, part by part
+
+1. **A binding binds every catalog function of an enabled family.** `GeneratedFunctions` binds every
+   catalog function of an enabled family, through JNR by its symbol, with no list of headers.
+2. **A binding has two layers.** `GeneratedFunctions` is the low-level layer and binds the internal
+   functions too; the object layer and the engines' surfaces leave out the `meos_internal` group.
 3. **A function is declared from its catalog signature.** JNR declares each function from its catalog
    signature; no header is read or included.
-4. **The catalog of the MEOS the binding builds against.** The catalog and libmeos come from one
-   MobilityDB commit, and `jmeos-core`'s suite runs against that libmeos.
-5. **The object layer from the object model.** In part: the 65 classes under
-   `jmeos-core/src/main/java/types/` are written by hand, beside the generated interfaces and classes;
-   generating them, so that `tgeometry`, the extended families, the cells and `tbigint` have theirs, is
-   item B25 of the generation plan.
+4. **A binding generates from the catalog of the MEOS it builds against.** The catalog and libmeos
+   come from one MobilityDB commit, and `jmeos-core`'s suite runs against that libmeos.
+5. **A binding's object layer is generated from the catalog's object model.** `ObjectClassGenerator`
+   writes every file of the package `types` at `generate-sources`, 154 over the catalog of MobilityDB
+   `d82c128b16`: every class, method, name and default string comes from `objectModel`, and no
+   hand-written class stands beside them.
 
-## Regenerating by hand
+## What is written by hand
 
-```console
-CATALOG=<meos-idl.json> LIBMEOS=<libmeos.so> tools/regen-from-catalog.sh
-```
-
-It stages the catalog and libmeos, builds `jar/JMEOS.jar` and runs the suite. A JVM engine refreshes
-against MobilityDB master with its own `tools/refresh-from-master.sh`, which builds this jar and stages
-`tools/codegen_jvm.py` and its ledgers through MEOS-API's `refresh-binding.sh`.
+`jmeos-core/src/main/java/functions/`: `JmeosVersion.java`, the MEOS error handler
+`MeosErrorHandler.java` and `error_handler_fn.java`; `jmeos-core/src/main/java/utils/`:
+`ConversionUtils.java`, `JarLibraryLoader.java` and `TimestampTzConverter.java`.
