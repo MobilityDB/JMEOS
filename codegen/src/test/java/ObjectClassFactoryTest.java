@@ -69,11 +69,24 @@ class ObjectClassFactoryTest {
 
     @BeforeAll
     static void generate() throws Exception {
+        String[] written = written(CATALOG, "MeosFactory.java", "TWidget.java");
+        factory = written[0];
+        twidget = written[1];
+    }
+
+    /**
+     * The files the generator writes from a catalog, read before its output directory is removed, as
+     * ObjectClassMembersTest#generate writes and reads them.
+     */
+    private static String[] written(String catalog, String... files) throws Exception {
         Path out = Files.createTempDirectory("object-class-factory");
         try {
-            new ObjectClassGenerator(new ObjectMapper().readTree(CATALOG)).run(out);
-            factory = Files.readString(out.resolve("MeosFactory.java"));
-            twidget = Files.readString(out.resolve("TWidget.java"));
+            new ObjectClassGenerator(new ObjectMapper().readTree(catalog)).run(out);
+            String[] read = new String[files.length];
+            for (int i = 0; i < files.length; i++) {
+                read[i] = Files.readString(out.resolve(files[i]));
+            }
+            return read;
         } finally {
             try (var stream = Files.walk(out)) {
                 stream.sorted(java.util.Comparator.reverseOrder()).forEach(q -> q.toFile().delete());
@@ -93,6 +106,25 @@ class ObjectClassFactoryTest {
         assertTrue(factory.contains("switch (p.getByte(5) & 0xff) {"), factory);
         assertTrue(factory.contains("case 2:\n                        return new TWidgetSeq(p);"), factory);
         assertTrue(factory.contains("default:\n                        return new TWidget(p);"), factory);
+    }
+
+    @Test
+    void theSubtypesOfALeafAreSwitchedInTheOrderOfTheirEnum() throws Exception {
+        String catalog = CATALOG
+                .replace("{\"name\": \"TSEQUENCE\", \"value\": 2, \"class\": \"TSequence\"}",
+                        "{\"name\": \"TINSTANT\", \"value\": 1, \"class\": \"TInstant\"},"
+                        + " {\"name\": \"TSEQUENCE\", \"value\": 2, \"class\": \"TSequence\"},"
+                        + " {\"name\": \"TSEQUENCESET\", \"value\": 3, \"class\": \"TSequenceSet\"}")
+                .replace(" \"TWidgetSeq\": {\"cType\": \"TSequence\", \"methods\": []}}}}",
+                        " \"TWidgetInst\": {\"cType\": \"TInstant\", \"methods\": []},"
+                        + " \"TWidgetSeq\": {\"cType\": \"TSequence\", \"methods\": []},"
+                        + " \"TWidgetSeqSet\": {\"cType\": \"TSequenceSet\", \"methods\": []}}}}");
+        String written = written(catalog, "MeosFactory.java")[0];
+        int inst = written.indexOf("return new TWidgetInst(p);");
+        int seq = written.indexOf("return new TWidgetSeq(p);");
+        int seqSet = written.indexOf("return new TWidgetSeqSet(p);");
+        assertTrue(inst >= 0 && seq >= 0 && seqSet >= 0, written);
+        assertTrue(inst < seq && seq < seqSet, written);
     }
 
     @Test
