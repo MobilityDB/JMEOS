@@ -83,9 +83,14 @@ public class ObjectClassGenerator {
         FORMAT_SPELLING.put("mfjson", "MFJSON");
     }
 
-    /** The suffix of a concrete class of a template subtype, as MEOS.NET's {@code SUBTYPE_SUFFIX}. */
-    private static final Map<String, String> SUBTYPE_SUFFIX = Map.of(
-            "TInstant", "Inst", "TSequence", "Seq", "TSequenceSet", "SeqSet");
+    /**
+     * The suffix of a concrete class of a template subtype, as MEOS.NET's {@code SUBTYPE_SUFFIX}, in the
+     * order of the subtypes in tempSubtype, so that each class and switch it writes comes out the same
+     * on every run.
+     */
+    private static final List<Map.Entry<String, String>> SUBTYPE_SUFFIX = List.of(
+            Map.entry("TInstant", "Inst"), Map.entry("TSequence", "Seq"),
+            Map.entry("TSequenceSet", "SeqSet"));
 
     /** One method of a generated class. */
     private record Method(String name, String fn, String javaReturn, boolean isStatic,
@@ -202,7 +207,7 @@ public class ObjectClassGenerator {
             if (!e.getValue().path("kind").asText().equals("leaf")) {
                 return;
             }
-            for (Map.Entry<String, String> s : SUBTYPE_SUFFIX.entrySet()) {
+            for (Map.Entry<String, String> s : SUBTYPE_SUFFIX) {
                 String concrete = e.getKey() + s.getValue();
                 if (om.path("classes").has(concrete)) {
                     parent.put(concrete, e.getKey());
@@ -964,7 +969,7 @@ public class ObjectClassGenerator {
                 List<String[]> concrete = new ArrayList<>();
                 int subOff = rootCls.equals("Temporal") ? fieldOffset("Temporal", "subtype") : -1;
                 if (rootCls.equals("Temporal")) {
-                    for (Map.Entry<String, String> sfx : SUBTYPE_SUFFIX.entrySet()) {
+                    for (Map.Entry<String, String> sfx : SUBTYPE_SUFFIX) {
                         String c = cls + sfx.getValue();
                         if (generated.contains(c) && cls.equals(parent.get(c)) && subValue.containsKey(sfx.getKey())) {
                             concrete.add(new String[] {String.valueOf(subValue.get(sfx.getKey())), c});
