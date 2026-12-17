@@ -32,10 +32,6 @@ public class MeosErrorHandler implements error_handler_fn {
 
     private static final Logger logger = LoggerFactory.getLogger(MeosErrorHandler.class);
 
-    public static final int NOTICE  = 18;
-    public static final int WARNING = 19;
-    public static final int ERROR   = 21;
-
     /**
      * The last error MEOS reported to the calling thread, as {@code {code, level}}.
      *
@@ -58,11 +54,13 @@ public class MeosErrorHandler implements error_handler_fn {
     private static void reportMeosException(int level, int code, String message) {
         MeosException exception = MeosErrors.exceptionFor(code, message);
 
-        if (level == NOTICE) {
+        if (level == errorLevel.MEOS_INFO.getValue()) {
+            logger.info("MEOS INFO: {}", exception.toString());
+        } else if (level == errorLevel.MEOS_NOTICE.getValue()) {
             logger.info("MEOS NOTICE: {}", exception.toString());
-        } else if (level == WARNING) {
+        } else if (level == errorLevel.MEOS_WARNING.getValue()) {
             logger.warn("MEOS WARNING: {}", exception.toString());
-        } else if (level == ERROR) {
+        } else if (level == errorLevel.MEOS_ERROR.getValue()) {
             logger.error("MEOS ERROR: {}", exception.toString());
             throw exception;
         } else {

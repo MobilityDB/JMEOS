@@ -92,7 +92,7 @@ class MeosErrorHandlerTest {
 
     /** Simulates MEOS calling the error callback at ERROR level. */
     private static MeosException error(int code, String message) {
-        return triggerAndCheck(MeosErrorHandler.ERROR, code, message);
+        return triggerAndCheck(errorLevel.MEOS_ERROR.getValue(), code, message);
     }
 
     // =========================================================================
@@ -104,10 +104,18 @@ class MeosErrorHandlerTest {
     class ErrorLevelTest {
 
         @Test
+        @Order(0)
+        @DisplayName("INFO level does not throw")
+        void infoLevelDoesNotThrow() {
+            HANDLER.apply(errorLevel.MEOS_INFO.getValue(), errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "info msg");
+            assertDoesNotThrow(MeosErrorHandler::checkError);
+        }
+
+        @Test
         @Order(1)
         @DisplayName("NOTICE level does not throw")
         void noticeLevelDoesNotThrow() {
-            HANDLER.apply(MeosErrorHandler.NOTICE, errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "notice msg");
+            HANDLER.apply(errorLevel.MEOS_NOTICE.getValue(), errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "notice msg");
             assertDoesNotThrow(MeosErrorHandler::checkError);
         }
 
@@ -115,7 +123,7 @@ class MeosErrorHandlerTest {
         @Order(2)
         @DisplayName("WARNING level does not throw")
         void warningLevelDoesNotThrow() {
-            HANDLER.apply(MeosErrorHandler.WARNING, errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "warning msg");
+            HANDLER.apply(errorLevel.MEOS_WARNING.getValue(), errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "warning msg");
             assertDoesNotThrow(MeosErrorHandler::checkError);
         }
 
@@ -123,7 +131,7 @@ class MeosErrorHandlerTest {
         @Order(3)
         @DisplayName("ERROR level throws")
         void errorLevelThrows() {
-            HANDLER.apply(MeosErrorHandler.ERROR, errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "error msg");
+            HANDLER.apply(errorLevel.MEOS_ERROR.getValue(), errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "error msg");
             assertThrows(MeosException.class, MeosErrorHandler::checkError);
         }
 
@@ -155,7 +163,7 @@ class MeosErrorHandlerTest {
     @Order(11)
     @DisplayName("State is reset after checkError() throws (no double exception)")
     void stateResetAfterThrow() {
-        HANDLER.apply(MeosErrorHandler.ERROR, errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "first error");
+        HANDLER.apply(errorLevel.MEOS_ERROR.getValue(), errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "first error");
         assertThrows(MeosException.class, MeosErrorHandler::checkError);
         // Second call must not throw: state was cleared by the first throw
         assertDoesNotThrow(MeosErrorHandler::checkError);
