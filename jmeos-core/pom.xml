@@ -351,6 +351,8 @@
                             </goal>
                         </goals>
                         <configuration>
+                            <!-- The installed jar is the thin one, so its pom keeps every dependency -->
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
                             <outputFile>
                                 ${project.basedir}/../jar/JMEOS-fat.jar
                             </outputFile>
