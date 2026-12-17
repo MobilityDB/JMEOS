@@ -62,9 +62,10 @@ JMEOS/
 ```
 
 The two-layer architecture consists of:
-- **`codegen`**: reads `meos-idl.json` and generates `functions.GeneratedFunctions` and the generated
-  part of the object layer, at `generate-sources`, into `jmeos-core/target/generated-sources/`
-- **`jmeos-core`**: implements the spatiotemporal types on top of the generated bindings
+- **`codegen`**: reads `meos-idl.json` and generates `functions.GeneratedFunctions` and the object
+  layer, the package `types`, at `generate-sources`, into `jmeos-core/target/generated-sources/`
+- **`jmeos-core`**: builds both generated layers into the library, beside the version, the MEOS error
+  handler and the conversion utilities written by hand
 
 ## Installation
 
@@ -92,8 +93,8 @@ All dependencies are declared in `jmeos-core/pom.xml` and resolved automatically
 
 ## Code Generation
 
-The `codegen` module generates `functions.GeneratedFunctions` and the generated part of the object
-layer from the MEOS-API catalog `codegen/input/meos-idl.json`. `jmeos-core`'s build runs the generators
+The `codegen` module generates `functions.GeneratedFunctions` and the object layer, the package
+`types`, from the MEOS-API catalog `codegen/input/meos-idl.json`. `jmeos-core`'s build runs the generators
 at `generate-sources` and writes their output under `jmeos-core/target/generated-sources/`, so none of
 it is committed. [`codegen/GENERATION.md`](codegen/GENERATION.md) states how the binding is generated.
 
