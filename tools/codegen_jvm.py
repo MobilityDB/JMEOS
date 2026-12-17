@@ -669,6 +669,7 @@ WKB_VARIANT = 4
 # helper writing the C array.
 SQL_ARRAY_SCALAR = {
     ('integer', 'int'): ('Integer', 'ints'),
+    ('integer', 'int32'): ('Integer', 'ints'), ('integer', 'int32_t'): ('Integer', 'ints'),
     ('bigint', 'int64'): ('Long', 'longs'), ('bigint', 'int64_t'): ('Long', 'longs'),
     ('float', 'double'): ('Double', 'doubles'),
     ('double precision', 'double'): ('Double', 'doubles'),
@@ -1080,6 +1081,8 @@ def _ret(m, sql, f, jt, outs):
                      'try { return GeneratedFunctions.text_out(_r); }',
                      'finally { MeosSqlRuntime.freeResult(_r, _in); }'])
         read = {('integer', 'int *'): ('Integer', '_r.getInt(0)'),
+                ('integer', 'int32 *'): ('Integer', '_r.getInt(0)'),
+                ('integer', 'int32_t *'): ('Integer', '_r.getInt(0)'),
                 ('float', 'double *'): ('Double', '_r.getDouble(0)'),
                 ('bigint', 'int64 *'): ('Long', '_r.getLongLong(0)'),
                 ('bigint', 'int64_t *'): ('Long', '_r.getLongLong(0)'),
@@ -1408,7 +1411,9 @@ def _emit_eval(ov, defaults=None):
 # the Java read of element {i} of the array at {p}.
 SETRET_SCALAR = {
     ('int', 'integer'): ('Integer', '{p}.getInt((long) {i} * 4L)'),
+    ('int32', 'integer'): ('Integer', '{p}.getInt((long) {i} * 4L)'),
     ('int32_t', 'integer'): ('Integer', '{p}.getInt((long) {i} * 4L)'),
+    ('uint32', 'integer'): ('Integer', '{p}.getInt((long) {i} * 4L)'),
     ('uint32_t', 'integer'): ('Integer', '{p}.getInt((long) {i} * 4L)'),
     ('int64', 'bigint'): ('Long', '{p}.getLongLong((long) {i} * 8L)'),
     ('int64_t', 'bigint'): ('Long', '{p}.getLongLong((long) {i} * 8L)'),
@@ -3619,14 +3624,17 @@ _ORDER_KEY = 'temporal_start_timestamptz'
 # The engine class and the read off a pointer of each scalar C type a field of a structure the
 # final of an aggregate answers may have, at offset {o} (#_agg_result): an unsigned 32-bit count
 # is read into a long, as PostgreSQL keeps it in a bigint.
-_STRUCT_FIELD = {'int': ('Integer', 'p.getInt({o}L)'), 'int32_t': ('Integer', 'p.getInt({o}L)'),
+_STRUCT_FIELD = {'int': ('Integer', 'p.getInt({o}L)'), 'int32': ('Integer', 'p.getInt({o}L)'),
+                 'int32_t': ('Integer', 'p.getInt({o}L)'),
+                 'uint32': ('Long', 'Integer.toUnsignedLong(p.getInt({o}L))'),
                  'uint32_t': ('Long', 'Integer.toUnsignedLong(p.getInt({o}L))'),
                  'int64': ('Long', 'p.getLongLong({o}L)'), 'int64_t': ('Long', 'p.getLongLong({o}L)'),
                  'double': ('Double', 'p.getDouble({o}L)'), 'bool': ('Boolean', 'p.getByte({o}L) != 0')}
 
 # How MeosSqlRuntime.struct writes each of those C types from a row (#_arg): i a 32-bit integer,
 # l a 64-bit one, d a double, b a bool.
-_STRUCT_PUT = {'int': 'i', 'int32_t': 'i', 'uint32_t': 'i', 'int64': 'l', 'int64_t': 'l',
+_STRUCT_PUT = {'int': 'i', 'int32': 'i', 'int32_t': 'i', 'uint32': 'i', 'uint32_t': 'i',
+               'int64': 'l', 'int64_t': 'l',
                'double': 'd', 'bool': 'b'}
 
 
