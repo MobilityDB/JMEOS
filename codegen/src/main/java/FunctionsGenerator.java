@@ -320,8 +320,10 @@ public class FunctionsGenerator {
         writeEnumClasses(out.getParent());
         writeCallbackInterfaces(out.getParent(), root);
         writeErrorTaxonomy(out.getParent(), errorCodes(root));
-        writeConversions(out.getParent(),
-                functions.stream().map(f -> f.name).collect(java.util.stream.Collectors.toSet()));
+        Set<String> bound = functions.stream().map(f -> f.name)
+                .collect(java.util.stream.Collectors.toSet());
+        writeConversions(out.getParent(), bound);
+        writeBindingVersion(out.getParent(), bound);
         System.out.println("=== Done ===");
     }
 
@@ -924,6 +926,94 @@ public class FunctionsGenerator {
         Files.writeString(dir.resolve("MeosConvert.java"), CONVERSIONS_SOURCE);
         System.out.println("Conversions written: MeosConvert, through "
                 + CONVERSION_FUNCTIONS.size() + " MEOS functions");
+    }
+
+    /** The name of this binding, from which {@link #writeBindingVersion} derives its names. */
+    static final String BINDING = "JMEOS";
+
+    /**
+     * Writes the version pair of this binding under its own name, beside the version pair of the
+     * MEOS it links ({@code meos_version}, {@code meos_full_version}, generated from the
+     * catalog), as {@code binding_version} of MobilityDuck's {@code tools/codegen_duck_udfs.py}
+     * writes {@code mobilityduckVersion}, and as {@link #writeConversions} writes
+     * {@code MeosConvert}. From {@link #BINDING} come the class, {@code JmeosVersion}, the
+     * functions, {@code jmeos_version} and {@code jmeos_full_version}, in the C naming
+     * {@code GeneratedFunctions} uses, and the resource the build writes the project version
+     * into, {@code /jmeos/version.properties}. A catalog that binds no {@code meos_full_version}
+     * stops the generation.
+     */
+    static void writeBindingVersion(Path dir, Set<String> bound) throws IOException {
+        if (!bound.contains("meos_full_version")) {
+            throw new IllegalStateException("the catalog binds no meos_full_version, which "
+                    + bindingVersionClass() + " answers after the version of " + BINDING);
+        }
+        String cls = bindingVersionClass();
+        Files.writeString(dir.resolve(cls + ".java"), bindingVersionSource());
+        System.out.println("Binding version written: " + cls);
+    }
+
+    /** The class of the version pair of this binding: {@code JmeosVersion}. */
+    static String bindingVersionClass() {
+        String lower = BINDING.toLowerCase(java.util.Locale.ROOT);
+        return Character.toUpperCase(lower.charAt(0)) + lower.substring(1) + "Version";
+    }
+
+    /** The source of the class {@link #writeBindingVersion} writes. */
+    static String bindingVersionSource() {
+        String lower = BINDING.toLowerCase(java.util.Locale.ROOT);
+        String cls = bindingVersionClass();
+        return """
+                package functions;
+
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.io.UncheckedIOException;
+                import java.util.Properties;
+
+                /**
+                 * The version of %1$s, under its own name, beside the version of the MEOS library it
+                 * links under MEOS's name: {@link GeneratedFunctions#meos_version} and
+                 * {@link GeneratedFunctions#meos_full_version}, generated from the catalog.
+                 */
+                public final class %2$s {
+
+                \t/** The resource the build writes the project version into. */
+                \tprivate static final String RESOURCE = "/%3$s/version.properties";
+
+                \tprivate %2$s() {
+                \t}
+
+                \t/**
+                \t * Returns the version of %1$s, its name first, as
+                \t * {@link GeneratedFunctions#meos_version} answers MEOS's.
+                \t *
+                \t * @return "%1$s" and the version of the project the jar is built from
+                \t */
+                \tpublic static String %3$s_version() {
+                \t\tProperties properties = new Properties();
+                \t\ttry (InputStream in = %2$s.class.getResourceAsStream(RESOURCE)) {
+                \t\t\tif (in == null) {
+                \t\t\t\tthrow new IllegalStateException("%1$s is built without " + RESOURCE);
+                \t\t\t}
+                \t\t\tproperties.load(in);
+                \t\t} catch (IOException e) {
+                \t\t\tthrow new UncheckedIOException(e);
+                \t\t}
+                \t\treturn "%1$s " + properties.getProperty("version");
+                \t}
+
+                \t/**
+                \t * Returns the version of %1$s followed by the string of
+                \t * {@link GeneratedFunctions#meos_full_version}: the MEOS library it links
+                \t * and MEOS's dependencies.
+                \t *
+                \t * @return the version of %1$s and the versions of MEOS and its dependencies
+                \t */
+                \tpublic static String %3$s_full_version() {
+                \t\treturn %3$s_version() + ", " + GeneratedFunctions.meos_full_version();
+                \t}
+                }
+                """.formatted(BINDING, cls, lower);
     }
 
     /** The source of {@code MeosConvert}, which {@link #writeConversions} writes. */

@@ -148,7 +148,8 @@ class FunctionsGeneratorTest {
 
     /**
      * A catalog with the error contract every catalog states, its codes and its error_handler_fn
-     * callback, and the functions MeosConvert converts through, so a fixture naming only the
+     * callback, the functions MeosConvert converts through and meos_full_version, which
+     * JmeosVersion answers after its own version, so a fixture naming only the
      * functions it tests is still one the generator reads whole.
      */
     static String withErrorContract(String json) throws IOException {
@@ -183,7 +184,9 @@ class FunctionsGeneratorTest {
         for (JsonNode f : functions) {
             named.add(f.path("name").asText());
         }
-        for (String f : FunctionsGenerator.CONVERSION_FUNCTIONS) {
+        java.util.List<String> required = new java.util.ArrayList<>(FunctionsGenerator.CONVERSION_FUNCTIONS);
+        required.add("meos_full_version");
+        for (String f : required) {
             if (!named.contains(f)) {
                 functions.add(mapper.readTree("{\"name\": \"" + f + "\", \"file\": \"meos.h\", \"family\": \"CORE\", "
                         + "\"returnType\": {\"c\": \"void\", \"canonical\": \"void\"}, \"params\": []}"));
@@ -349,6 +352,28 @@ class FunctionsGeneratorTest {
             IllegalStateException e = assertThrows(IllegalStateException.class,
                     () -> FunctionsGenerator.writeConversions(Files.createTempDirectory("conv"), bound));
             assertTrue(e.getMessage().contains("binds no [unix_us_to_timestamptz, interval_to_parts]"));
+        }
+
+        @Test
+        @DisplayName("the version pair of the binding is written under the binding's name")
+        void bindingVersionWritten() throws Exception {
+            Path dir = Files.createTempDirectory("version");
+            FunctionsGenerator.writeBindingVersion(dir, Set.of("meos_full_version"));
+            String src = Files.readString(dir.resolve("JmeosVersion.java"));
+            assertTrue(src.contains("public final class JmeosVersion"));
+            assertTrue(src.contains("public static String jmeos_version()"));
+            assertTrue(src.contains("public static String jmeos_full_version()"));
+            assertTrue(src.contains("\"/jmeos/version.properties\""));
+            assertTrue(src.contains("return \"JMEOS \" + properties.getProperty(\"version\");"));
+        }
+
+        @Test
+        @DisplayName("a catalog that binds no meos_full_version stops the binding's version pair")
+        void bindingVersionNotBoundStops() {
+            IllegalStateException e = assertThrows(IllegalStateException.class,
+                    () -> FunctionsGenerator.writeBindingVersion(Files.createTempDirectory("version"),
+                            Set.of("meos_version")));
+            assertTrue(e.getMessage().contains("binds no meos_full_version"));
         }
 
         @Test

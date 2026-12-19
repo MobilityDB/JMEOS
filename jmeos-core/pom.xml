@@ -88,7 +88,7 @@
     <build>
         <finalName>JMEOS</finalName>
         <resources>
-            <!-- The project version, read by functions.JmeosVersion -->
+            <!-- The project version, read by functions.JmeosVersion, which FunctionsGenerator writes -->
             <resource>
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
