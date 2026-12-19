@@ -53,7 +53,7 @@ JMEOS/
 ├── jmeos-core/                      ← Main JMEOS library module
 │   ├── src/
 │   │   ├── main/java/               ← Library source code
-│   │   │   ├── functions/           ← JmeosVersion, the MEOS error handler and its exceptions
+│   │   │   ├── functions/           ← the MEOS error handler
 │   │   │   └── utils/
 │   │   └── test/java/               ← Unit tests
 │   └── pom.xml

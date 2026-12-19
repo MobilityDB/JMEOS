@@ -13,7 +13,10 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
   time values and geometries and their Java types (`OffsetDateTime`, `LocalDateTime`, `LocalDate`,
   `LocalTime`, `OffsetTime`, `Duration` and the JTS `Geometry`), each through the MEOS function that
   states the value's parts, as MEOS.NET writes `MEOSConvert.g.cs`; a function the catalog does not
-  bind stops the generation.
+  bind stops the generation. It also writes `functions.JmeosVersion`, the version pair of JMEOS
+  under its own name, `jmeos_version` and `jmeos_full_version`, each name derived from the
+  binding's name, `JMEOS`, and the version read from the project version the build writes into
+  `jmeos/version.properties`, as MobilityDuck writes `mobilityduckVersion`.
 - `codegen/src/main/java/ObjectClassGenerator.java`, run by `jmeos-core/pom.xml`, writes the object
   layer, the package `types`: a class for every class of the object model with the readers and
   writers of its type, its `toString`, and its `objectModel` methods, operators and aggregates under
@@ -58,5 +61,5 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
 
 ## What is written by hand
 
-`jmeos-core/src/main/java/functions/`: `JmeosVersion.java` and the MEOS error handler
-`MeosErrorHandler.java`; `jmeos-core/src/main/java/utils/JarLibraryLoader.java`.
+`jmeos-core/src/main/java/functions/`: the MEOS error handler `MeosErrorHandler.java`;
+`jmeos-core/src/main/java/utils/JarLibraryLoader.java`.
