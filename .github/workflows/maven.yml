@@ -141,7 +141,7 @@ jobs:
           done
 
       # Each engine binding names itself to the generator, which then writes its version pair,
-      # <binding>Version, in the package MobilityFlink and MobilityKafka register it from.
+      # <binding>Version, in the package MobilitySpark, MobilityFlink and MobilityKafka register it from.
       - name: Write the version pair of each engine binding
         run: |
           python3 tools/codegen_jvm.py --engine flink-sql --catalog codegen/input/meos-idl.json \
@@ -153,6 +153,10 @@ jobs:
             "$RUNNER_TEMP/version-flink/src/main/java/org/mobilitydb/flink/sql/MobilityFlinkVersion.java"
           grep -q 'public static String mobilitykafkaFullVersion()' \
             "$RUNNER_TEMP/version-kafka/src/main/java/org/mobilitydb/kafka/meos/MobilityKafkaVersion.java"
+          python3 tools/codegen_jvm.py --engine spark-sql --catalog codegen/input/meos-idl.json \
+            --jar jar/JMEOS.jar --out "$RUNNER_TEMP/version-spark" --binding MobilitySpark
+          grep -q 'MeosSqlRuntime.register(spark, "mobilitysparkFullVersion"' \
+            "$RUNNER_TEMP/version-spark/src/main/java/org/mobilitydb/spark/sql/MobilitySparkVersion.java"
 
       # The build's own summary states two things this job's conclusion does
       # not: a test reported SKIPPED asserts nothing while the job still reads
