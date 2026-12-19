@@ -23,9 +23,8 @@
  *
  *****************************************************************************/
 
-package utils;
+package functions;
 
-import functions.GeneratedFunctions;
 import jnr.ffi.Pointer;
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * an out-of-range interval — a later use of that interval (e.g. scaling a temporal) then failed with
  * "the interval must be positive".
  */
-public class ConversionUtilsIntervalTest {
+public class MeosConvertIntervalTest {
 
     @Test
     void durationRoundTripsThroughAMeosInterval() {
@@ -52,8 +51,8 @@ public class ConversionUtilsIntervalTest {
                 Duration.ofDays(10).plusHours(23).plusMinutes(59).plusSeconds(59),
         };
         for (Duration d : durations) {
-            Pointer interval = ConversionUtils.timedelta_to_interval(d);
-            assertEquals(d, ConversionUtils.interval_to_timedelta(interval), "round-trip of " + d);
+            Pointer interval = MeosConvert.toInterval(d);
+            assertEquals(d, MeosConvert.toDuration(interval), "round-trip of " + d);
         }
     }
 
@@ -64,7 +63,7 @@ public class ConversionUtilsIntervalTest {
         Duration[] durations = {Duration.ofDays(1), Duration.ofSeconds(3 * 3600 + 4 * 60 + 5),
                 Duration.ofMillis(1250), Duration.ofDays(2).plusNanos(1000)};
         for (int i = 0; i < texts.length; i++)
-            assertEquals(durations[i], ConversionUtils.interval_to_timedelta(
+            assertEquals(durations[i], MeosConvert.toDuration(
                     GeneratedFunctions.interval_in(texts[i], -1)), texts[i]);
     }
 
@@ -72,12 +71,12 @@ public class ConversionUtilsIntervalTest {
     void anIntervalOfMonthsHasNoDuration() {
         Pointer interval = GeneratedFunctions.interval_in("1 mon", -1);
         assertThrows(IllegalArgumentException.class,
-                () -> ConversionUtils.interval_to_timedelta(interval));
+                () -> MeosConvert.toDuration(interval));
     }
 
     @Test
     void wholeDaysProduceTheExpectedIntervalText() {
-        Pointer interval = ConversionUtils.timedelta_to_interval(Duration.ofDays(2));
+        Pointer interval = MeosConvert.toInterval(Duration.ofDays(2));
         assertEquals("2 days", GeneratedFunctions.interval_out(interval));
     }
 }

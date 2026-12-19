@@ -54,7 +54,7 @@ import types.TsTzSet;
 import types.TsTzSpan;
 import types.TsTzSpanSet;
 import types.MeosObject;
-import utils.ConversionUtils;
+import functions.MeosConvert;
 import utils.TestLogger;
 
 import static java.lang.Math.round;
@@ -789,7 +789,7 @@ public class TGeomPointTest {
     @MethodSource("fromstart")
     void testStartvalue(TGeomPoint source, String type,  String expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(ConversionUtils.gserialized_to_shapely_point(source.startValue().getInner(), 15).toString(), expected);
+        assertEquals(MeosConvert.toGeometry(source.startValue().getInner(), 15).toString(), expected);
     }
 
 
@@ -797,7 +797,7 @@ public class TGeomPointTest {
     @MethodSource("endstart")
     void testEndvalue(TGeomPoint source, String type,  String expected) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(ConversionUtils.gserialized_to_shapely_point(source.endValue().getInner(), 15).toString(), expected);
+        assertEquals(MeosConvert.toGeometry(source.endValue().getInner(), 15).toString(), expected);
     }
 
 

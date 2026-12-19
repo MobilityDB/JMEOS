@@ -839,7 +839,7 @@ public class ObjectClassGenerator {
             case "double" -> new String[] {"Double", "_r.getDouble((long) _i * Double.BYTES)"};
             case "bool" -> new String[] {"Boolean", "_r.getByte(_i) != 0"};
             case "TimestampTz" -> new String[] {"java.time.OffsetDateTime",
-                    "utils.TimestampTzConverter.toOffsetDateTime(_r.getLong((long) _i * Long.BYTES))"};
+                    "functions.MeosConvert.toOffsetDateTime(_r.getLong((long) _i * Long.BYTES))"};
             default -> null;
         };
     }
@@ -1052,7 +1052,7 @@ public class ObjectClassGenerator {
                 case "int64_t *", "uint64_t *" -> new String[] {"Long", "_r.getLong(0)"};
                 case "bool *" -> new String[] {"Boolean", "_r.getByte(0) != 0"};
                 case "TimestampTz *" -> new String[] {"java.time.OffsetDateTime",
-                        "utils.TimestampTzConverter.toOffsetDateTime(_r.getLong(0))"};
+                        "functions.MeosConvert.toOffsetDateTime(_r.getLong(0))"};
                 default -> {
                     String inner = outT.endsWith("**") ? heldClass(outT.substring(0, outT.length() - 1), generated)
                             : null;
@@ -1079,7 +1079,7 @@ public class ObjectClassGenerator {
         }
         if (retC.equals("Interval *")) {
             return new String[] {"java.time.Duration",
-                    "        return utils.ConversionUtils.interval_to_timedelta(" + invoke + ");\n"};
+                    "        return functions.MeosConvert.toDuration(" + invoke + ");\n"};
         }
         if (retC.equals("DateADT")) {
             return new String[] {boxed ? "Integer" : "int", "        return " + invoke + ";\n"};
@@ -1565,7 +1565,7 @@ public class ObjectClassGenerator {
             // A raw byte buffer (a WKB) is passed as the pointer it already is.
             case "uint8_t *"   -> new Arg("Pointer", name, name);
             case "Interval *"  -> new Arg("java.time.Duration", name,
-                    "utils.ConversionUtils.timedelta_to_interval(" + name + ")");
+                    "functions.MeosConvert.toInterval(" + name + ")");
             case "TimestampTz" -> new Arg("java.time.OffsetDateTime", name, name);
             case "char *"      -> new Arg("String", name, name);
             default            -> null;

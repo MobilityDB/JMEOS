@@ -43,7 +43,7 @@ import types.TsTzSpan;
 import java.util.List;
 
 import functions.*;
-import utils.ConversionUtils;
+import functions.MeosConvert;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -62,7 +62,7 @@ class DateSpanTest {
 
     /** The MEOS {@code DateADT} of a date, the representation of a date in the generated classes. */
     private static int date(int year, int month, int day) {
-        return ConversionUtils.date_to_date_adt(LocalDate.of(year, month, day));
+        return MeosConvert.toDateADT(LocalDate.of(year, month, day));
     }
 
     public void assert_datespan_equality(DateSet vset, List<LocalDate> timestamps){
@@ -167,13 +167,13 @@ class DateSpanTest {
             System.out.println(other);
             if (((String) other).length() <= 10) {
                 LocalDate date = LocalDate.parse((CharSequence) other);
-                assertEquals(expected, dspan.contains(ConversionUtils.date_to_date_adt(date)));
+                assertEquals(expected, dspan.contains(MeosConvert.toDateADT(date)));
             } else {
                 DateSpan otherDateSpan = DateSpan.fromText(String.valueOf(other));
                 assertEquals(expected, dspan.contains(otherDateSpan));
             }
         } else if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.contains(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dspan.contains(MeosConvert.toDateADT((LocalDate) other)));
         }
     }
 
@@ -201,7 +201,7 @@ class DateSpanTest {
             DateSpan otherDateSpan = DateSpan.fromText(String.valueOf(other));
             assertEquals(expected, dspan.left(otherDateSpan));
         } else if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.before(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dspan.before(MeosConvert.toDateADT((LocalDate) other)));
         }
     }
 
@@ -212,7 +212,7 @@ class DateSpanTest {
     })
     public void testIsOverOrBefore(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.overbefore(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dspan.overbefore(MeosConvert.toDateADT((LocalDate) other)));
         } else if (other instanceof String) {
             DateSpan otherDateSet = DateSpan.fromText(String.valueOf(other));
             assertEquals(expected, dspan.overleft(otherDateSet));
@@ -226,7 +226,7 @@ class DateSpanTest {
     })
     public void testIsAfter(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.after(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dspan.after(MeosConvert.toDateADT((LocalDate) other)));
         } else if (other instanceof String) {
             DateSpan otherDateSet = DateSpan.fromText(String.valueOf(other));
             assertEquals(expected, dspan.right(otherDateSet));
@@ -240,7 +240,7 @@ class DateSpanTest {
     })
     public void testIsOverOrAfter(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dspan.overafter(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dspan.overafter(MeosConvert.toDateADT((LocalDate) other)));
         } else if (other instanceof String) {
             DateSpan otherDateSet = DateSpan.fromText(String.valueOf(other));
             assertEquals(expected, dspan.overright(otherDateSet));
