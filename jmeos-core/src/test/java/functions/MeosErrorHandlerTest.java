@@ -221,7 +221,7 @@ class MeosErrorHandlerTest {
                     error(errorCode.MEOS_ERR_TEXT_INPUT.getValue(), "bad text"));
             assertInstanceOf(MeosWKBInputException.class,
                     error(errorCode.MEOS_ERR_WKB_INPUT.getValue(), "bad wkb"));
-            assertInstanceOf(MeosGEOJSONOutputException.class,
+            assertInstanceOf(MeosGeoJSONOutputException.class,
                     error(errorCode.MEOS_ERR_GEOJSON_OUTPUT.getValue(), "geojson out error"));
         }
 
