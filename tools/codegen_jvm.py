@@ -2770,27 +2770,27 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
 
     /** The TimestampTz MEOS reads, through the cast of JMEOS. */
     public static long micros(java.time.Instant t) {
-        return utils.TimestampTzConverter.toTimestampTz(t.atOffset(java.time.ZoneOffset.UTC));
+        return functions.MeosConvert.toTimestampTz(t.atOffset(java.time.ZoneOffset.UTC));
     }
 
     public static int dateAdt(java.time.LocalDate d) {
-        return utils.ConversionUtils.date_to_date_adt(d);
+        return functions.MeosConvert.toDateADT(d);
     }
 
     public static java.time.LocalDate date(int d) {
-        return utils.ConversionUtils.date_adt_to_date(d);
+        return functions.MeosConvert.toLocalDate(d);
     }
 
     public static java.time.Instant timestamptz(long t) {
-        return utils.TimestampTzConverter.toOffsetDateTime(t).toInstant();
+        return functions.MeosConvert.toOffsetDateTime(t).toInstant();
     }
 
     public static Pointer interval(java.time.Duration d) {
-        return utils.ConversionUtils.timedelta_to_interval(d);
+        return functions.MeosConvert.toInterval(d);
     }
 
     public static java.time.Duration duration(Pointer p) {
-        return utils.ConversionUtils.interval_to_timedelta(p);
+        return functions.MeosConvert.toDuration(p);
     }
 }
 '''

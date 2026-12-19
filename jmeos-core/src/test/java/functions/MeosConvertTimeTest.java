@@ -23,10 +23,8 @@
  *
  *****************************************************************************/
 
-package utils;
+package functions;
 
-import functions.GeneratedFunctions;
-import functions.MeosException;
 import jnr.ffi.Pointer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,22 +41,24 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Verifies the casts of {@link ConversionUtils} against the values of MobilityDB
+ * Verifies the casts of {@link MeosConvert} against the values of MobilityDB
  * {@code doc/specs/meos-bindings-algebra.md}, section 5, read back through the MEOS text
  * functions, and the values each cast refuses.
  */
-@DisplayName("ConversionUtils time casts")
-class ConversionUtilsTimeTest {
+@DisplayName("MeosConvert time casts")
+class MeosConvertTimeTest {
 
     @Test
     @DisplayName("a timestamp keeps its fraction of a second both ways")
     void timestampKeepsItsFraction() {
         LocalDateTime dt = LocalDateTime.of(2025, 3, 1, 8, 0, 0, 123_456_000);
-        assertEquals(OffsetDateTime.of(dt, ZoneOffset.UTC), ConversionUtils.datetimeToTimestampTz(dt));
-        assertEquals(dt, ConversionUtils.timestamptz_to_datetime(
-                OffsetDateTime.of(2025, 3, 1, 9, 0, 0, 123_456_000, ZoneOffset.ofHours(1))));
+        assertEquals(OffsetDateTime.of(dt, ZoneOffset.UTC), MeosConvert.toOffsetDateTime(
+                MeosConvert.toTimestampTz(dt.atOffset(ZoneOffset.UTC))));
+        assertEquals(dt, MeosConvert.toOffsetDateTime(MeosConvert.toTimestampTz(
+                OffsetDateTime.of(2025, 3, 1, 9, 0, 0, 123_456_000, ZoneOffset.ofHours(1))))
+                .toLocalDateTime());
         assertThrows(IllegalArgumentException.class,
-                () -> ConversionUtils.datetimeToTimestampTz(dt.plusNanos(1)));
+                () -> MeosConvert.toTimestampTz(dt.plusNanos(1).atOffset(ZoneOffset.UTC)));
     }
 
     @Test
@@ -69,27 +69,27 @@ class ConversionUtilsTimeTest {
                 LocalDate.of(1969, 12, 31), LocalDate.of(2025, 3, 1), LocalDate.of(-43, 3, 15)};
         for (int i = 0; i < texts.length; i++) {
             int d = GeneratedFunctions.date_in(texts[i]);
-            assertEquals(dates[i], ConversionUtils.date_adt_to_date(d), texts[i]);
-            assertEquals(d, ConversionUtils.date_to_date_adt(dates[i]), texts[i]);
+            assertEquals(dates[i], MeosConvert.toLocalDate(d), texts[i]);
+            assertEquals(d, MeosConvert.toDateADT(dates[i]), texts[i]);
         }
         assertThrows(MeosException.class,
-                () -> ConversionUtils.date_adt_to_date(GeneratedFunctions.date_in("infinity")));
+                () -> MeosConvert.toLocalDate(GeneratedFunctions.date_in("infinity")));
         assertThrows(ArithmeticException.class,
-                () -> ConversionUtils.date_to_date_adt(LocalDate.MAX));
+                () -> MeosConvert.toDateADT(LocalDate.MAX));
     }
 
     @Test
     @DisplayName("an interval casts through its parts, a fraction of a microsecond refused")
     void intervalCasts() {
         assertEquals("1 day 12:00:00.000001", GeneratedFunctions.interval_out(
-                ConversionUtils.timedelta_to_interval(Duration.ofHours(36).plusNanos(1000))));
+                MeosConvert.toInterval(Duration.ofHours(36).plusNanos(1000))));
         assertEquals("-1 days -00:00:01", GeneratedFunctions.interval_out(
-                ConversionUtils.timedelta_to_interval(Duration.ofHours(-24).minusSeconds(1))));
-        assertEquals(Duration.ofHours(36), ConversionUtils.interval_to_timedelta(
+                MeosConvert.toInterval(Duration.ofHours(-24).minusSeconds(1))));
+        assertEquals(Duration.ofHours(36), MeosConvert.toDuration(
                 GeneratedFunctions.interval_in("36 hours", -1)));
         assertThrows(IllegalArgumentException.class,
-                () -> ConversionUtils.timedelta_to_interval(Duration.ofNanos(1500)));
-        assertThrows(IllegalArgumentException.class, () -> ConversionUtils.interval_to_timedelta(
+                () -> MeosConvert.toInterval(Duration.ofNanos(1500)));
+        assertThrows(IllegalArgumentException.class, () -> MeosConvert.toDuration(
                 GeneratedFunctions.interval_in("-1 year", -1)));
     }
 
@@ -101,14 +101,14 @@ class ConversionUtilsTimeTest {
                 LocalTime.of(12, 34, 56, 789_012_000), LocalTime.of(23, 59, 59, 999_999_000)};
         for (int i = 0; i < texts.length; i++) {
             long t = GeneratedFunctions.time_in(texts[i], -1);
-            assertEquals(times[i], ConversionUtils.time_adt_to_time(t), texts[i]);
-            assertEquals(t, ConversionUtils.time_to_time_adt(times[i]), texts[i]);
+            assertEquals(times[i], MeosConvert.toLocalTime(t), texts[i]);
+            assertEquals(t, MeosConvert.toTimeADT(times[i]), texts[i]);
         }
         // a LocalTime ends its day before 24:00:00
-        assertThrows(java.time.DateTimeException.class, () -> ConversionUtils.time_adt_to_time(
+        assertThrows(java.time.DateTimeException.class, () -> MeosConvert.toLocalTime(
                 GeneratedFunctions.time_in("24:00:00", -1)));
         assertThrows(IllegalArgumentException.class,
-                () -> ConversionUtils.time_to_time_adt(LocalTime.of(0, 0, 0, 1)));
+                () -> MeosConvert.toTimeADT(LocalTime.of(0, 0, 0, 1)));
     }
 
     @Test
@@ -120,14 +120,14 @@ class ConversionUtilsTimeTest {
                 OffsetTime.of(23, 59, 59, 999_999_000, ZoneOffset.ofHoursMinutes(15, 59))};
         for (int i = 0; i < texts.length; i++) {
             Pointer t = GeneratedFunctions.timetz_in(texts[i], -1);
-            assertEquals(times[i], ConversionUtils.timetz_adt_to_timetz(t), texts[i]);
+            assertEquals(times[i], MeosConvert.toOffsetTime(t), texts[i]);
             assertEquals(texts[i], GeneratedFunctions.timetz_out(
-                    ConversionUtils.timetz_to_timetz_adt(times[i])), texts[i]);
+                    MeosConvert.toTimetzADT(times[i])), texts[i]);
         }
         // an offset beyond 16:00:00, which MEOS cannot state
-        assertThrows(MeosException.class, () -> ConversionUtils.timetz_to_timetz_adt(
+        assertThrows(MeosException.class, () -> MeosConvert.toTimetzADT(
                 OffsetTime.of(12, 0, 0, 0, ZoneOffset.ofHoursMinutesSeconds(16, 0, 1))));
-        assertThrows(java.time.DateTimeException.class, () -> ConversionUtils.timetz_adt_to_timetz(
+        assertThrows(java.time.DateTimeException.class, () -> MeosConvert.toOffsetTime(
                 GeneratedFunctions.timetz_in("24:00:00+00", -1)));
     }
 }

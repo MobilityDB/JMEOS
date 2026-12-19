@@ -148,7 +148,7 @@ class FunctionsGeneratorTest {
 
     /**
      * A catalog with the error contract every catalog states, its codes and its error_handler_fn
-     * callback, so a fixture naming only the
+     * callback, and the functions MeosConvert converts through, so a fixture naming only the
      * functions it tests is still one the generator reads whole.
      */
     static String withErrorContract(String json) throws IOException {
@@ -175,6 +175,17 @@ class FunctionsGeneratorTest {
                                 {"name": "arg1", "cType": "int", "canonical": "int"},
                                 {"name": "arg2", "cType": "const char *", "canonical": "const char *"}]}
                     """));
+        }
+        com.fasterxml.jackson.databind.node.ArrayNode functions = root.withArray("functions");
+        Set<String> named = new java.util.HashSet<>();
+        for (JsonNode f : functions) {
+            named.add(f.path("name").asText());
+        }
+        for (String f : FunctionsGenerator.CONVERSION_FUNCTIONS) {
+            if (!named.contains(f)) {
+                functions.add(mapper.readTree("{\"name\": \"" + f + "\", \"file\": \"meos.h\", \"family\": \"CORE\", "
+                        + "\"returnType\": {\"c\": \"void\", \"canonical\": \"void\"}, \"params\": []}"));
+            }
         }
         return mapper.writeValueAsString(root);
     }
@@ -312,6 +323,30 @@ class FunctionsGeneratorTest {
                     () -> reflect("writeCallbackInterfaces", java.nio.file.Path.class, JsonNode.class)
                             .invoke(generator, java.nio.file.Files.createTempDirectory("cb"), root));
             assertTrue(e.getCause().getMessage().contains("states no callback error_handler_fn"));
+        }
+
+        @Test
+        @DisplayName("the conversions are written when the catalog binds every function they call")
+        void conversionsWritten() throws Exception {
+            Path dir = Files.createTempDirectory("conv");
+            FunctionsGenerator.writeConversions(dir,
+                    new java.util.HashSet<>(FunctionsGenerator.CONVERSION_FUNCTIONS));
+            String src = Files.readString(dir.resolve("MeosConvert.java"));
+            assertTrue(src.contains("public final class MeosConvert"));
+            for (String f : FunctionsGenerator.CONVERSION_FUNCTIONS) {
+                assertTrue(src.contains(f), f);
+            }
+        }
+
+        @Test
+        @DisplayName("a conversion whose function the catalog does not bind stops the generation")
+        void conversionNotBoundStops() {
+            Set<String> bound = new java.util.HashSet<>(FunctionsGenerator.CONVERSION_FUNCTIONS);
+            bound.remove("interval_to_parts");
+            bound.remove("unix_us_to_timestamptz");
+            IllegalStateException e = assertThrows(IllegalStateException.class,
+                    () -> FunctionsGenerator.writeConversions(Files.createTempDirectory("conv"), bound));
+            assertTrue(e.getMessage().contains("binds no [unix_us_to_timestamptz, interval_to_parts]"));
         }
 
         @Test
@@ -1107,7 +1142,7 @@ class FunctionsGeneratorTest {
             // Wrapper uses OffsetDateTime
             assertTrue(out.contains("public static Pointer timestamptz_to_stbox(OffsetDateTime t)"));
             // Conversion routed through the converter, not inline epoch math
-            assertTrue(out.contains("var t_new = utils.TimestampTzConverter.toTimestampTz(t)"));
+            assertTrue(out.contains("var t_new = MeosConvert.toTimestampTz(t)"));
             assertFalse(out.contains(".toEpochSecond()"));
             // Interface uses long
             assertTrue(out.contains("Pointer timestamptz_to_stbox(long t)"));
@@ -1130,13 +1165,13 @@ class FunctionsGeneratorTest {
                 """;
             String out = generateFromJson(json);
             assertTrue(out.contains("public static OffsetDateTime tinstant_timestamptz(Pointer inst)"));
-            assertTrue(out.contains("return utils.TimestampTzConverter.toOffsetDateTime(_result);"));
+            assertTrue(out.contains("return MeosConvert.toOffsetDateTime(_result);"));
             assertFalse(out.contains("Instant.ofEpochSecond"));
         }
 
         /** Mirrors #timestampTzReturnType: a fixture catalog, the generated text asserted. */
         @Test
-        @DisplayName("a time cast calls its MEOS function natively, and only when the catalog has it")
+        @DisplayName("a time cast calls its MEOS function natively")
         void timeCastCallsItsMeosFunction() throws Exception {
             String json = """
                 {"families": [],
@@ -1156,9 +1191,7 @@ class FunctionsGeneratorTest {
                     + "\t\tensureReady();\n"
                     + "\t\tlong _result = _meos_a.timestamptz_to_unix_us(_value);\n"
                     + "\t\tMeosErrorHandler.checkError();\n"));
-            // the casts whose functions the catalog lacks are not generated
-            assertFalse(out.contains("unixUsToTimestamptz"));
-            assertFalse(out.contains("timestampToUnixUs"));
+            // a catalog lacking a cast's function stops the generation (conversionNotBoundStops)
         }
 
         @Test

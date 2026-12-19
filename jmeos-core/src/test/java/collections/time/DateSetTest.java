@@ -44,7 +44,7 @@ import java.util.List;
 import java.util.StringJoiner;
 
 import functions.*;
-import utils.ConversionUtils;
+import functions.MeosConvert;
 import utils.TestLogger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -63,7 +63,7 @@ class DateSetTest {
 
     /** The MEOS {@code DateADT} of a date, the representation of a date in the generated classes. */
     private static int date(int year, int month, int day) {
-        return ConversionUtils.date_to_date_adt(LocalDate.of(year, month, day));
+        return MeosConvert.toDateADT(LocalDate.of(year, month, day));
     }
 
     public void assert_dateset_equality(DateSet vset, List<LocalDate> timestamps){
@@ -203,7 +203,7 @@ class DateSetTest {
     })
     public void testContains(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dset.contains(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dset.contains(MeosConvert.toDateADT((LocalDate) other)));
         } else if (other instanceof String) {
             DateSet otherDateSet = DateSet.fromText("{" + other + "}");
             assertEquals(expected, dset.contains(otherDateSet));
@@ -224,7 +224,7 @@ class DateSetTest {
     })
     public void testIsBefore(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dset.before(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dset.before(MeosConvert.toDateADT((LocalDate) other)));
         } else if (other instanceof String) {
             DateSet otherDateSet = DateSet.fromText("{" + other + "}");
             assertEquals(expected, dset.left(otherDateSet));
@@ -238,7 +238,7 @@ class DateSetTest {
     })
     public void testIsOverOrBefore(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dset.overbefore(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dset.overbefore(MeosConvert.toDateADT((LocalDate) other)));
         } else if (other instanceof String) {
             DateSet otherDateSet = DateSet.fromText("{" + other + "}");
             assertEquals(expected, dset.overleft(otherDateSet));
@@ -252,7 +252,7 @@ class DateSetTest {
     })
     public void testIsAfter(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dset.after(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dset.after(MeosConvert.toDateADT((LocalDate) other)));
         } else if (other instanceof String) {
             DateSet otherDateSet = DateSet.fromText("{" + other + "}");
             assertEquals(expected, dset.right(otherDateSet));
@@ -266,7 +266,7 @@ class DateSetTest {
     })
     public void testIsOverOrAfter(Object other, boolean expected) throws Exception {
         if (other instanceof LocalDate) {
-            assertEquals(expected, dset.overafter(ConversionUtils.date_to_date_adt((LocalDate) other)));
+            assertEquals(expected, dset.overafter(MeosConvert.toDateADT((LocalDate) other)));
         } else if (other instanceof String) {
             DateSet otherDateSet = DateSet.fromText("{" + other + "}");
             assertEquals(expected, dset.overright(otherDateSet));

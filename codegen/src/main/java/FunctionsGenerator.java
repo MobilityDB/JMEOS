@@ -320,6 +320,8 @@ public class FunctionsGenerator {
         writeEnumClasses(out.getParent());
         writeCallbackInterfaces(out.getParent(), root);
         writeErrorTaxonomy(out.getParent(), errorCodes(root));
+        writeConversions(out.getParent(),
+                functions.stream().map(f -> f.name).collect(java.util.stream.Collectors.toSet()));
         System.out.println("=== Done ===");
     }
 
@@ -896,6 +898,204 @@ public class FunctionsGenerator {
         return sb.toString();
     }
 
+    /**
+     * The MEOS functions the conversions of {@code MeosConvert} call, each through its generated
+     * wrapper or, for a count of microseconds from the Unix epoch, through its raw cast
+     * ({@link #TIME_CASTS}).
+     */
+    static final List<String> CONVERSION_FUNCTIONS = List.of(
+            "timestamptz_to_unix_us", "unix_us_to_timestamptz",
+            "timestamp_to_unix_us", "unix_us_to_timestamp",
+            "unix_days_to_date", "date_to_unix_days",
+            "time_from_parts", "time_to_parts",
+            "timetz_from_parts", "timetz_to_parts",
+            "interval_from_parts", "interval_to_parts",
+            "geo_as_text", "geo_srid");
+
+    /**
+     * Writes {@code MeosConvert}, the conversions between the MEOS time values and geometries and
+     * their Java types, beside the generated functions, as {@code convert_file} of MEOS.NET's
+     * {@code tools/objectgen.py} writes {@code MEOSConvert.g.cs}. Each converts through the MEOS
+     * function that states the value's parts, so a value is exact or refused. A function the
+     * catalog does not bind stops the generation.
+     */
+    static void writeConversions(Path dir, Set<String> bound) throws IOException {
+        List<String> missing = CONVERSION_FUNCTIONS.stream().filter(f -> !bound.contains(f)).toList();
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException("the catalog binds no " + missing
+                    + ", which MeosConvert converts through");
+        }
+        Files.writeString(dir.resolve("MeosConvert.java"), CONVERSIONS_SOURCE);
+        System.out.println("Conversions written: MeosConvert, through "
+                + CONVERSION_FUNCTIONS.size() + " MEOS functions");
+    }
+
+    /** The source of {@code MeosConvert}, which {@link #writeConversions} writes. */
+    static final String CONVERSIONS_SOURCE = """
+            package functions;
+
+            import java.time.Duration;
+            import java.time.Instant;
+            import java.time.LocalDate;
+            import java.time.LocalDateTime;
+            import java.time.LocalTime;
+            import java.time.OffsetDateTime;
+            import java.time.OffsetTime;
+            import java.time.ZoneOffset;
+            import java.time.temporal.ChronoUnit;
+
+            import jnr.ffi.Memory;
+            import jnr.ffi.Pointer;
+            import jnr.ffi.Runtime;
+            import org.locationtech.jts.geom.Geometry;
+            import org.locationtech.jts.io.ParseException;
+            import org.locationtech.jts.io.WKTReader;
+
+            /**
+             * The MEOS time values and geometries as Java values, and back, each through the MEOS
+             * function that states its parts (MobilityDB doc/specs/meos-bindings-algebra.md, section
+             * 5), so a conversion is exact or an error: a value MEOS cannot state raises the MEOS
+             * error of its function, one the Java type cannot state the exception of its constructor,
+             * and a value with a fraction of a microsecond, which no MEOS value holds, an
+             * IllegalArgumentException. A TimestampTz is an OffsetDateTime in UTC, a Timestamp a
+             * LocalDateTime, a DateADT a LocalDate, a TimeADT a LocalTime, a TimeTzADT an OffsetTime,
+             * an Interval a Duration, a day being 24 hours, and a geometry a JTS Geometry.
+             */
+            public final class MeosConvert {
+
+            	private static final long MICROS_PER_SECOND = 1_000_000L;
+            	private static final long NANOS_PER_MICRO = 1_000L;
+
+            	private MeosConvert() {
+            	}
+
+            	/** The whole microseconds of a count of nanoseconds, which must hold no fraction of one. */
+            	private static long wholeMicros(long nanos, Object value) {
+            		if (nanos % NANOS_PER_MICRO != 0) {
+            			throw new IllegalArgumentException("A MEOS value holds whole microseconds: " + value);
+            		}
+            		return nanos / NANOS_PER_MICRO;
+            	}
+
+            	/** The microseconds from the Unix epoch of an instant. */
+            	private static long unixMicros(Instant t) {
+            		return Math.addExact(Math.multiplyExact(t.getEpochSecond(), MICROS_PER_SECOND),
+            				wholeMicros(t.getNano(), t));
+            	}
+
+            	/** The instant of a count of microseconds from the Unix epoch. */
+            	private static Instant instant(long us) {
+            		return Instant.ofEpochSecond(Math.floorDiv(us, MICROS_PER_SECOND),
+            				Math.floorMod(us, MICROS_PER_SECOND) * NANOS_PER_MICRO);
+            	}
+
+            	/** An OffsetDateTime as a MEOS TimestampTz, through unix_us_to_timestamptz. */
+            	public static long toTimestampTz(OffsetDateTime t) {
+            		return GeneratedFunctions.unixUsToTimestamptz(unixMicros(t.toInstant()));
+            	}
+
+            	/** A MEOS TimestampTz as an OffsetDateTime in UTC, through timestamptz_to_unix_us. */
+            	public static OffsetDateTime toOffsetDateTime(long ts) {
+            		return instant(GeneratedFunctions.timestamptzToUnixUs(ts)).atOffset(ZoneOffset.UTC);
+            	}
+
+            	/** A LocalDateTime as a MEOS Timestamp, through unix_us_to_timestamp. */
+            	public static long toTimestamp(LocalDateTime t) {
+            		return GeneratedFunctions.unixUsToTimestamp(unixMicros(t.toInstant(ZoneOffset.UTC)));
+            	}
+
+            	/** A MEOS Timestamp as a LocalDateTime, through timestamp_to_unix_us. */
+            	public static LocalDateTime toLocalDateTime(long ts) {
+            		return LocalDateTime.ofInstant(instant(GeneratedFunctions.timestampToUnixUs(ts)),
+            				ZoneOffset.UTC);
+            	}
+
+            	/** A LocalDate as a MEOS DateADT, through unix_days_to_date. */
+            	public static int toDateADT(LocalDate date) {
+            		return GeneratedFunctions.unix_days_to_date(Math.toIntExact(date.toEpochDay()));
+            	}
+
+            	/** A MEOS DateADT as a LocalDate, through date_to_unix_days. */
+            	public static LocalDate toLocalDate(int date) {
+            		return LocalDate.ofEpochDay(GeneratedFunctions.date_to_unix_days(date));
+            	}
+
+            	/** A LocalTime as a MEOS TimeADT, through time_from_parts. */
+            	public static long toTimeADT(LocalTime time) {
+            		return GeneratedFunctions.time_from_parts(wholeMicros(time.toNanoOfDay(), time));
+            	}
+
+            	/**
+            	 * A MEOS TimeADT as a LocalTime, through time_to_parts. A LocalTime ends its day before
+            	 * 24:00:00, which it cannot state.
+            	 */
+            	public static LocalTime toLocalTime(long time) {
+            		return LocalTime.ofNanoOfDay(
+            				GeneratedFunctions.time_to_parts(time).getLongLong(0) * NANOS_PER_MICRO);
+            	}
+
+            	/** An OffsetTime as a MEOS TimeTzADT, through timetz_from_parts. */
+            	public static Pointer toTimetzADT(OffsetTime timetz) {
+            		return GeneratedFunctions.timetz_from_parts(
+            				wholeMicros(timetz.toLocalTime().toNanoOfDay(), timetz),
+            				timetz.getOffset().getTotalSeconds());
+            	}
+
+            	/**
+            	 * A MEOS TimeTzADT as an OffsetTime, through timetz_to_parts. An OffsetTime ends its day
+            	 * before 24:00:00, which it cannot state.
+            	 */
+            	public static OffsetTime toOffsetTime(Pointer timetz) {
+            		Runtime runtime = Runtime.getSystemRuntime();
+            		Pointer us = Memory.allocate(runtime, Long.BYTES);
+            		Pointer offset = Memory.allocate(runtime, Integer.BYTES);
+            		GeneratedFunctions.timetz_to_parts(timetz, us, offset);
+            		return OffsetTime.of(LocalTime.ofNanoOfDay(us.getLongLong(0) * NANOS_PER_MICRO),
+            				ZoneOffset.ofTotalSeconds(offset.getInt(0)));
+            	}
+
+            	/**
+            	 * A Duration as a MEOS Interval, through interval_from_parts: no months, its whole days
+            	 * as days and the rest of it as microseconds, both of its sign.
+            	 */
+            	public static Pointer toInterval(Duration d) {
+            		long days = d.toDays();
+            		return GeneratedFunctions.interval_from_parts(0, Math.toIntExact(days),
+            				wholeMicros(d.minusDays(days).toNanos(), d));
+            	}
+
+            	/**
+            	 * A MEOS Interval as a Duration, through interval_to_parts, a day being 24 hours. A month
+            	 * has no fixed length, so an interval holding one has no Duration.
+            	 */
+            	public static Duration toDuration(Pointer interval) {
+            		Runtime runtime = Runtime.getSystemRuntime();
+            		Pointer months = Memory.allocate(runtime, Integer.BYTES);
+            		Pointer days = Memory.allocate(runtime, Integer.BYTES);
+            		Pointer us = Memory.allocate(runtime, Long.BYTES);
+            		GeneratedFunctions.interval_to_parts(interval, months, days, us);
+            		if (months.getInt(0) != 0) {
+            			throw new IllegalArgumentException("an interval of " + months.getInt(0)
+            					+ " month(s) has no fixed duration");
+            		}
+            		return Duration.ofDays(days.getInt(0)).plus(Duration.of(us.getLongLong(0), ChronoUnit.MICROS));
+            	}
+
+            	/**
+            	 * A MEOS geometry or geography as a JTS Geometry, through its WKT of {@code maxdd}
+            	 * decimal digits (geo_as_text) and its SRID (geo_srid).
+            	 */
+            	public static Geometry toGeometry(Pointer gs, int maxdd) throws ParseException {
+            		Geometry geometry = new WKTReader().read(GeneratedFunctions.geo_as_text(gs, maxdd));
+            		int srid = GeneratedFunctions.geo_srid(gs);
+            		if (srid > 0) {
+            			geometry.setSRID(srid);
+            		}
+            		return geometry;
+            	}
+            }
+            """;
+
     /** Writes the error taxonomy beside the generated functions, as run_errors of MEOS.NET writes it. */
     static void writeErrorTaxonomy(Path dir, List<JsonNode> codes) throws IOException {
         Set<String> seen = new HashSet<>();
@@ -1402,7 +1602,7 @@ public class FunctionsGenerator {
     };
 
     /**
-     * Generates the native calls of the time casts {@code utils.TimestampTzConverter} makes, each
+     * Generates the native calls of the time casts {@code MeosConvert} makes, each
      * raising the MEOS error of its function. A cast whose function the catalog lacks is not
      * generated, and the converter calling it does not compile: a binding converts its time types
      * only through MEOS.
@@ -1445,10 +1645,10 @@ public class FunctionsGenerator {
      *
      * The wrapper signature uses mapCTypeToJavaWrapper(), so a temporal param or
      * return type differs between the interface (long TimestampTz) and the wrapper
-     * (OffsetDateTime/LocalDateTime). The gap is bridged with utils.TimestampTzConverter:
+     * (OffsetDateTime/LocalDateTime). The gap is bridged with the generated MeosConvert:
      *
-     *   var t_new = utils.TimestampTzConverter.toTimestampTz(t);   // param → long
-     *   return utils.TimestampTzConverter.toOffsetDateTime(_result); // return → date
+     *   var t_new = MeosConvert.toTimestampTz(t);   // param → long
+     *   return MeosConvert.toOffsetDateTime(_result); // return → date
      */
     // An out-param (shape.outParams) plays one of two ROLES, read from its C type, not its
     // spelling: a size_t* out-param is the throwaway byte-count of the *_as_hexwkb/_as_wkb
@@ -1647,7 +1847,8 @@ public class FunctionsGenerator {
         for (WrapperParam wp : wparams) {
             if (wp.needsConversion) {
                 if (wp.wrapperType.equals("OffsetDateTime") || wp.wrapperType.equals("LocalDateTime")) {
-                    sb.append("\t\tvar ").append(wp.name).append("_new = utils.TimestampTzConverter.toTimestampTz(")
+                    sb.append("\t\tvar ").append(wp.name).append("_new = MeosConvert.")
+                            .append(wp.wrapperType.equals("OffsetDateTime") ? "toTimestampTz(" : "toTimestamp(")
                             .append(wp.name).append(");\n");
                 }
             }
@@ -1761,9 +1962,9 @@ public class FunctionsGenerator {
 
             // Convert long result back to OffsetDateTime/LocalDateTime.
             if (wrapperReturnType.equals("OffsetDateTime")) {
-                sb.append("\t\treturn utils.TimestampTzConverter.toOffsetDateTime(_result);\n");
+                sb.append("\t\treturn MeosConvert.toOffsetDateTime(_result);\n");
             } else if (wrapperReturnType.equals("LocalDateTime")) {
-                sb.append("\t\treturn utils.TimestampTzConverter.toLocalDateTime(_result);\n");
+                sb.append("\t\treturn MeosConvert.toLocalDateTime(_result);\n");
             } else if (wrapperReturnType.equals("boolean") && isBoolReturn(fn.retCType)) {
                 // the interface hands back the byte the ABI defines (see the interface emit)
                 sb.append("\t\treturn _result != 0;\n");
