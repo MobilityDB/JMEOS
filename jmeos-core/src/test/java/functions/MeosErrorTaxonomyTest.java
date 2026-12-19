@@ -123,9 +123,9 @@ class MeosErrorTaxonomyTest {
         }
 
         @Test
-        @DisplayName("a truncated GeoJSON document: MeosGEOJSONInputException")
+        @DisplayName("a truncated GeoJSON document: MeosGeoJSONInputException")
         void geojsonInput() {
-            assertThrows(MeosGEOJSONInputException.class,
+            assertThrows(MeosGeoJSONInputException.class,
                     () -> GeneratedFunctions.geo_from_geojson("{\"type\":\"Point\",\"coord"));
         }
     }

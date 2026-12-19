@@ -786,49 +786,45 @@ public class FunctionsGenerator {
     // -------------------------------------------------------------------------
 
     /**
-     * The parts of an error code read as an acronym, written in capitals: the ERROR_ACRONYMS of
-     * MEOS.NET's tools/objectgen.py, as they stand there.
-     */
-    static final Set<String> ERROR_ACRONYMS = Set.of("wkb", "mfjson", "geojson", "sql", "json");
-
-    /**
      * The codes MEOS raises with, verbatim from its own enum, as the catalog's error contract
-     * states them ({@code objectModel.errors.codes}: name, value and meaning of each). A catalog
-     * stating none stops the generation.
+     * states them ({@code objectModel.errors.codes}: name, value and meaning of each, and the
+     * {@code exception} every binding names the error of a code but success). A catalog stating
+     * no codes, a base other than {@link #ERROR_BASE}, or a code without its exception stops the
+     * generation.
      */
     static List<JsonNode> errorCodes(JsonNode root) {
-        JsonNode codes = root.path("objectModel").path("errors").path("codes");
+        JsonNode errors = root.path("objectModel").path("errors");
+        JsonNode codes = errors.path("codes");
         if (!codes.isArray() || codes.isEmpty()) {
             throw new IllegalStateException("the catalog states no objectModel.errors.codes");
         }
+        if (!ERROR_BASE.equals(errors.path("base").asText())) {
+            throw new IllegalStateException("the catalog names the error base "
+                    + errors.path("base") + ", not " + ERROR_BASE);
+        }
         List<JsonNode> list = new ArrayList<>();
-        codes.forEach(list::add);
+        List<String> unnamed = new ArrayList<>();
+        codes.forEach(c -> {
+            list.add(c);
+            if (c.get("value").asInt() != 0 && c.path("exception").asText().isEmpty()) {
+                unnamed.add(c.get("name").asText());
+            }
+        });
+        if (!unnamed.isEmpty()) {
+            throw new IllegalStateException("the catalog names no exception for " + unnamed);
+        }
         return list;
     }
 
     /**
-     * The Java name of an error code: {@code MEOS_ERR_INVALID_ARG_VALUE} reads
-     * {@code InvalidArgValue}, {@code MEOS_ERR_MFJSON_INPUT} reads {@code MFJSONInput}, each part
-     * capitalized but those of {@link #ERROR_ACRONYMS}, written in capitals. The rule of
-     * error_member in MEOS.NET's tools/objectgen.py.
+     * The exception every error MEOS raises is an instance of, as the catalog's error contract
+     * names it ({@code objectModel.errors.base}); {@code MeosErrorHandler} raises it.
      */
-    static String errorMember(String codeName) {
-        String bare = codeName.startsWith("MEOS_ERR_") ? codeName.substring("MEOS_ERR_".length())
-                : codeName.startsWith("MEOS_") ? codeName.substring("MEOS_".length()) : codeName;
-        StringBuilder sb = new StringBuilder();
-        for (String part : bare.toLowerCase(Locale.ROOT).split("_")) {
-            if (part.isEmpty()) {
-                continue;
-            }
-            sb.append(ERROR_ACRONYMS.contains(part) ? part.toUpperCase(Locale.ROOT)
-                    : Character.toUpperCase(part.charAt(0)) + part.substring(1));
-        }
-        return sb.toString();
-    }
+    static final String ERROR_BASE = "MeosException";
 
-    /** The exception class of an error code: {@code Meos<member>Exception}. */
+    /** The exception class of an error code, as the catalog names it ({@code exception}). */
     static String exceptionClass(JsonNode code) {
-        return "Meos" + errorMember(code.get("name").asText()) + "Exception";
+        return code.get("exception").asText();
     }
 
     /** The Java source of the exception every error MEOS raises is an instance of. */
