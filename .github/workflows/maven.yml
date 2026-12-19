@@ -140,6 +140,20 @@ jobs:
               --jar jar/JMEOS.jar --out "$RUNNER_TEMP/facades-$engine" --gaps tools/facade-portable-gaps.txt
           done
 
+      # Each engine binding names itself to the generator, which then writes its version pair,
+      # <binding>Version, in the package MobilityFlink and MobilityKafka register it from.
+      - name: Write the version pair of each engine binding
+        run: |
+          python3 tools/codegen_jvm.py --engine flink-sql --catalog codegen/input/meos-idl.json \
+            --jar jar/JMEOS.jar --out "$RUNNER_TEMP/version-flink" --binding MobilityFlink
+          python3 tools/codegen_jvm.py --engine kafka --catalog codegen/input/meos-idl.json \
+            --jar jar/JMEOS.jar --out "$RUNNER_TEMP/version-kafka" --binding MobilityKafka \
+            --binding-package org.mobilitydb.kafka.meos
+          grep -q 'public static String mobilityflinkFullVersion()' \
+            "$RUNNER_TEMP/version-flink/src/main/java/org/mobilitydb/flink/sql/MobilityFlinkVersion.java"
+          grep -q 'public static String mobilitykafkaFullVersion()' \
+            "$RUNNER_TEMP/version-kafka/src/main/java/org/mobilitydb/kafka/meos/MobilityKafkaVersion.java"
+
       # The build's own summary states two things this job's conclusion does
       # not: a test reported SKIPPED asserts nothing while the job still reads
       # success, and a test the run never collects appears in no count at all,
