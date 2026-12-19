@@ -9,7 +9,11 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
 
 - `codegen/src/main/java/FunctionsGenerator.java` writes the flat layer, `functions.GeneratedFunctions`:
   a JNR binding of every catalog function by its symbol, written into `target/generated-sources/` at
-  `generate-sources`.
+  `generate-sources`. Beside it, it writes `functions.MeosConvert`, the conversions between the MEOS
+  time values and geometries and their Java types (`OffsetDateTime`, `LocalDateTime`, `LocalDate`,
+  `LocalTime`, `OffsetTime`, `Duration` and the JTS `Geometry`), each through the MEOS function that
+  states the value's parts, as MEOS.NET writes `MEOSConvert.g.cs`; a function the catalog does not
+  bind stops the generation.
 - `codegen/src/main/java/ObjectClassGenerator.java`, run by `jmeos-core/pom.xml`, writes the object
   layer, the package `types`: a class for every class of the object model with the readers and
   writers of its type, its `toString`, and its `objectModel` methods, operators and aggregates under
@@ -54,6 +58,5 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
 
 ## What is written by hand
 
-`jmeos-core/src/main/java/functions/`: `JmeosVersion.java`, the MEOS error handler
-`MeosErrorHandler.java` and `error_handler_fn.java`; `jmeos-core/src/main/java/utils/`:
-`ConversionUtils.java`, `JarLibraryLoader.java` and `TimestampTzConverter.java`.
+`jmeos-core/src/main/java/functions/`: `JmeosVersion.java` and the MEOS error handler
+`MeosErrorHandler.java`; `jmeos-core/src/main/java/utils/JarLibraryLoader.java`.

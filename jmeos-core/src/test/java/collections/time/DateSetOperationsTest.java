@@ -33,7 +33,7 @@ import types.DateSet;
 import types.DateSpan;
 import types.DateSpanSet;
 import types.Span;
-import utils.ConversionUtils;
+import functions.MeosConvert;
 import utils.TestLogger;
 
 import java.sql.SQLException;
@@ -52,7 +52,7 @@ class DateSetOperationsTest {
 
     /** The MEOS {@code DateADT} of a date, the representation of a date in the generated classes. */
     private static int date(int year, int month, int day) {
-        return ConversionUtils.date_to_date_adt(LocalDate.of(year, month, day));
+        return MeosConvert.toDateADT(LocalDate.of(year, month, day));
     }
 
     @Test

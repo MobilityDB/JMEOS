@@ -39,7 +39,7 @@ import types.Span;
 import types.TsTzSet;
 import types.TsTzSpan;
 import types.TsTzSpanSet;
-import utils.ConversionUtils;
+import functions.MeosConvert;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.io.WKTReader;
@@ -173,7 +173,7 @@ public class STBoxTest {
 	}, delimiter = ';')
 	public void testToGeometry(String stbox, String expected) throws SQLException, ParseException {
 		STBox stb = STBox.fromText(stbox);
-		Geometry geom = ConversionUtils.gserialized_to_shapely_geometry(stb.toGeo().getInner(), 15);
+		Geometry geom = MeosConvert.toGeometry(stb.toGeo().getInner(), 15);
 		Polygon poly = (Polygon) geom;
 		WKTReader wktReader = new WKTReader();
 		Geometry geometry = wktReader.read(expected);
