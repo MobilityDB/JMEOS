@@ -56,20 +56,20 @@ class ValueAtTimestampTest {
     @DisplayName("tint reports the integer it holds")
     void tintValueAtTimestamp() {
         TInt seq = TInt.fromText("[25@2019-09-01, 35@2019-09-02]");
-        assertEquals(25, seq.valueAtTimestamptz(day(1), true));
+        assertEquals(25, seq.valueAtTimestamp(day(1), true));
     }
 
     @Test
     @DisplayName("tfloat reports the double it holds")
     void tfloatValueAtTimestamp() {
         TFloat seq = TFloat.fromText("[1.5@2019-09-01, 2.5@2019-09-02]");
-        assertEquals(1.5, seq.valueAtTimestamptz(day(1), true), 1e-6);
+        assertEquals(1.5, seq.valueAtTimestamp(day(1), true), 1e-6);
     }
 
     @Test
     @DisplayName("tbool reports the boolean it holds")
     void tboolValueAtTimestamp() {
         TBool seq = TBool.fromText("[true@2019-09-01, true@2019-09-02]");
-        assertTrue(seq.valueAtTimestamptz(day(1), true));
+        assertTrue(seq.valueAtTimestamp(day(1), true));
     }
 }
