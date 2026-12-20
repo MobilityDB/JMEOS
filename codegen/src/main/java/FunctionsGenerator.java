@@ -1537,6 +1537,8 @@ public class FunctionsGenerator {
                 \t\t/** The values the result reads until it is released, held as long as it (#_own). */
                 \t\t@SuppressWarnings("unused")
                 \t\tprivate final Object[] kept;
+                \t\t/** Its registration with the cleaner, which #unregister drops. */
+                \t\tprivate java.lang.ref.Cleaner.Cleanable cleanable;
 
                 \t\t_Release(long address, java.util.function.LongConsumer release, Object[] kept) {
                 \t\t\tthis.address = address;
@@ -1550,6 +1552,16 @@ public class FunctionsGenerator {
                 \t\t\t\trelease.accept(address);
                 \t\t\t}
                 \t\t}
+
+                \t\t/**
+                \t\t * Drop the registration of a release taken out of {@code _OWNED}: the cleaner holds
+                \t\t * it no longer, so a value released or handed over costs no heap once its call
+                \t\t * returns. Run once more, the release finds itself out of {@code _OWNED} and frees
+                \t\t * nothing.
+                \t\t */
+                \t\tvoid unregister() {
+                \t\t\tif (cleanable != null) cleanable.clean();
+                \t\t}
                 \t}
 
                 \t/**
@@ -1562,7 +1574,7 @@ public class FunctionsGenerator {
                 \t\tif (_p == null) return null;
                 \t\t_Release _r = new _Release(_p.address(), _release, _kept);
                 \t\t_OWNED.put(_p.address(), _r);
-                \t\t_CLEANER.register(_p, _r);
+                \t\t_r.cleanable = _CLEANER.register(_p, _r);
                 \t\treturn _p;
                 \t}
 
@@ -1571,7 +1583,9 @@ public class FunctionsGenerator {
                 \t * releases it. A value Java never owned, one a borrowed result gave, has nothing to hand over.
                 \t */
                 \tprivate static void _disown(Pointer _p) {
-                \t\tif (_p != null) _OWNED.remove(_p.address());
+                \t\tif (_p == null) return;
+                \t\t_Release _r = _OWNED.remove(_p.address());
+                \t\tif (_r != null) _r.unregister();
                 \t}
 
                 \t/**
@@ -1585,6 +1599,7 @@ public class FunctionsGenerator {
                 \t\t_Release _r = _OWNED.remove(_p.address());
                 \t\tif (_r != null) {
                 \t\t\t_r.release.accept(_r.address);
+                \t\t\t_r.unregister();
                 \t\t} else {
                 \t\t\t_freeAddress(_p.address());
                 \t\t}

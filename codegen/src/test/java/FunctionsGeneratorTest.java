@@ -1641,6 +1641,20 @@ class FunctionsGeneratorTest {
             assertTrue(body.contains("_Release _r = _OWNED.remove(_p.address());"), body);
             assertTrue(body.contains("_r.release.accept(_r.address);"), body);
             assertTrue(body.contains("_freeAddress(_p.address());"), body);
+            assertTrue(body.contains("_r.unregister();"), body);
+        }
+
+        @Test
+        @DisplayName("a value released or handed over leaves the cleaner, so it holds no heap")
+        void releasedValueLeavesTheCleaner() throws Exception {
+            String out = generateFromJson(catalog(returning("temporal_copy", "Temporal *",
+                    "\"ownership\": \"caller\","), ""));
+            assertTrue(out.contains("_r.cleanable = _CLEANER.register(_p, _r);"), out);
+            int at = out.indexOf("private static void _disown(Pointer _p) {");
+            assertTrue(at >= 0, out);
+            String body = out.substring(at, out.indexOf("\n\t}\n", at));
+            assertTrue(body.contains("_Release _r = _OWNED.remove(_p.address());"), body);
+            assertTrue(body.contains("_r.unregister();"), body);
         }
 
         @Test
