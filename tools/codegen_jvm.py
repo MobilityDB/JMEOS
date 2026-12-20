@@ -3422,11 +3422,14 @@ def _spark_planning(arity):
 # appendInstantAgg builds a sequence from instants, as tsequence_make does from an array, and
 # appendSequenceAgg a sequence set from sequences, as tsequenceset_make does. Its transition
 # accepts a value only after those already folded in time (ensure_tinstant_increasing_time), as
-# the constructor accepts an array only in that order (ensure_increasing_timestamps), so the one
-# order that answers is time. Neither engine hands the rows of a group in an order, and each
-# joins partial aggregates, so both gather the rows of a group, a partial joining another by
-# taking its rows, and fold them at the end ordered by the start timestamp of their first
-# argument: the answer PostgreSQL gives over the same rows ordered by time.
+# the constructor accepts an array only in that order (ensure_increasing_timestamps). Every binding
+# folds the rows as MobilityDB does, in the order they reach the aggregate: the caller states the
+# order, and MEOS refuses a value earlier than those already folded. Neither engine takes an order
+# in the call of a grouped aggregate, so a query states it through the array constructor
+# (tgeompointSeq(array_sort(collect_list(struct(t, inst))).inst)) or an OVER (... ORDER BY ...)
+# window. Each engine joins partial aggregates and no combine joins two of these, so both keep the
+# rows of a group, a partial joining another by taking its rows; Flink folds each row as it
+# arrives, Spark when it finishes, both in the order the rows were taken.
 
 # The roles of one aggregate overload over a MEOS state, shared by both surfaces. A combine
 # answers in the place of its first state, returning it or freeing it for a larger one
@@ -3438,8 +3441,6 @@ def _spark_planning(arity):
 _AGGREGATE_ROLES = '''package {pkg};
 
 import java.io.Serializable;
-import java.time.OffsetDateTime;
-import java.util.Arrays;
 import java.util.List;
 import jnr.ffi.Pointer;
 
@@ -3447,7 +3448,7 @@ import jnr.ffi.Pointer;
  * The roles of one aggregate of the catalog over its MEOS state: the transition folding a value
  * into the state, the combine joining two partial states, the final answering the result, and the
  * writing of a state as bytes and its reading back. An aggregate with no combine gathers its rows
- * and folds them in the order of the start timestamp of their first argument. */
+ * and folds them in the order they were gathered. */
 public final class MeosAggregate implements Serializable {{
 
     /** The transition: the state with the arguments of one row folded in, each of the class
@@ -3483,12 +3484,6 @@ public final class MeosAggregate implements Serializable {{
         Object apply(Object result);
     }}
 
-    /** The start timestamp of the first argument of a row, the order the rows of an aggregate
-     * with no combine are folded in. */
-    public interface Order extends Serializable {{
-        OffsetDateTime apply(Object[] values);
-    }}
-
     private final Transition transition;
     private final Combine combine;
     private final Final fin;
@@ -3496,13 +3491,11 @@ public final class MeosAggregate implements Serializable {{
     private final Write write;
     private final Read read;
     private final Make make;
-    private final Order order;
 
     /** fin is null when the aggregate states no final function: its result is its state; keeps
-     * is true when the final keeps its state. combine is null when the aggregate states none, and
-     * order then gives the order its gathered rows are folded in. */
+     * is true when the final keeps its state. combine is null when the aggregate states none. */
     public MeosAggregate(Transition transition, Combine combine, Final fin, boolean keeps,
-            Write write, Read read, Make make, Order order) {{
+            Write write, Read read, Make make) {{
         this.transition = transition;
         this.combine = combine;
         this.fin = fin;
@@ -3510,7 +3503,6 @@ public final class MeosAggregate implements Serializable {{
         this.write = write;
         this.read = read;
         this.make = make;
-        this.order = order;
     }}
 
     /** The state with the arguments of one row folded in; the state given is the transition's to
@@ -3525,21 +3517,13 @@ public final class MeosAggregate implements Serializable {{
         return combine == null;
     }}
 
-    /** The state with the gathered rows folded in, in the order of the start timestamp of their
-     * first argument; rows with the same timestamp keep the order they were gathered in. */
+    /** The state with the gathered rows folded in, in the order they were gathered, as MobilityDB
+     * folds the rows of a group in the order the query hands them. */
     public Pointer fold(List<Object[]> rows) {{
-        int n = rows.size();
-        OffsetDateTime[] keys = new OffsetDateTime[n];
-        Integer[] at = new Integer[n];
-        for (int i = 0; i < n; i++) {{
-            keys[i] = order.apply(rows.get(i));
-            at[i] = i;
-        }}
-        Arrays.sort(at, (x, y) -> keys[x].toInstant().compareTo(keys[y].toInstant()));
         Pointer state = null;
         try {{
-            for (Integer i : at) {{
-                state = step(state, rows.get(i));
+            for (Object[] row : rows) {{
+                state = step(state, row);
             }}
         }} catch (RuntimeException e) {{
             release(state);
@@ -3620,9 +3604,6 @@ _AGG_ARGUMENT = {'java.time.Duration', 'String', 'Double', 'Integer', 'Boolean'}
 # integers, floats, texts, dates and timestamps setUnion, extent and tCount fold.
 _AGG_BASE = {'Integer', 'Long', 'Double', 'String', 'java.time.LocalDate', 'java.time.Instant'}
 
-# The MEOS function answering the start timestamp of a temporal value, the order an aggregate with
-# no combine folds its rows in: the instant of a temporal instant, the lower bound of a sequence.
-_ORDER_KEY = 'temporal_start_timestamptz'
 
 
 # The engine class and the read off a pointer of each scalar C type a field of a structure the
@@ -3702,8 +3683,7 @@ def _catalog_aggregates(m, cat, jmeos):
     the aggregate names reads it (its boundArgs and sqlArgParams), states a transition, and its
     state is either internal with a serialize and a deserialize function or of a SQL type the
     surface holds, each role a MEOS function of the jar. An aggregate stating no combine folds
-    its gathered rows in the order of the start timestamp of its first argument
-    (temporal_start_timestamptz), which the jar then carries. A final taking its state const
+    its gathered rows in the order they were gathered. A final taking its state const
     keeps it. Each engine holds one function per name regardless of case, so an aggregate whose
     name a function also holds is carried under the name the catalog states for it,
     `altSqlName` (mergeAgg, tMinAgg, tAndAgg), every other one under its own."""
@@ -3715,9 +3695,6 @@ def _catalog_aggregates(m, cat, jmeos):
         # function also holds its MobilityDB name, is the catalog's `altSqlName` (mergeAgg).
         name = a.get('altSqlName') or a['sqlName']
         if not args:
-            continue
-        if not meos('combine') and (jmeos.get(_ORDER_KEY) or {}).get('ret') != 'java.time.OffsetDateTime':
-            left[f'no combine and no {_ORDER_KEY} in jar'] += 1
             continue
         stype, ret = _deployed_type(a['stype']), _deployed_type(a['ret'])
         if stype == 'internal':
@@ -3790,23 +3767,15 @@ def _transition_src(k, ov):
     L += ['        try {',
           f'            return GeneratedFunctions.{ov["transition"]}(state, {", ".join(call)});',
           '        } finally {', '            MeosSqlRuntime.free(_in);', '        }', '    }', '']
-    if ov['gathers']:
-        fc, _ = params[0]
-        L += [f'    static java.time.OffsetDateTime o{k}(Object[] values) {{',
-              f'        Pointer p = (({fc}) values[0]).decode();',
-              '        try {',
-              f'            return GeneratedFunctions.{_ORDER_KEY}(p);',
-              '        } finally {', '            MeosSqlRuntime.free(p);', '        }', '    }', '']
     return L
 
 
 def _roles_src(cls, k, ov, indent='        '):
-    """The MeosAggregate of overload k of the aggregate class cls, over the transition and the
-    order key #_transition_src writes."""
+    """The MeosAggregate of overload k of the aggregate class cls, over the transition
+    #_transition_src writes."""
     comb, fin, keeps, write, read, make = ov['roles']
-    order = f'{cls}::o{k}' if ov['gathers'] else 'null'
     return (f'{indent}new MeosAggregate({cls}::t{k}, {comb}, {fin}, {keeps},\n'
-            f'{indent}    {write}, {read}, {make}, {order})')
+            f'{indent}    {write}, {read}, {make})')
 
 
 # The Flink accumulator of every aggregate: the bytes of its state and the overload that wrote
@@ -3832,7 +3801,8 @@ import org.apache.flink.table.types.DataType;
 /* AUTO-GENERATED by tools/codegen_jvm.py — do not edit by hand.
  * The accumulator of an aggregate: the bytes of its MEOS state, as MeosAggregate#write writes
  * them, and the overload that wrote them; Flink holds no native state between two calls. An
- * aggregate with no combine holds the rows it gathers instead (MeosAggregate#gathers). */
+ * aggregate with no combine folds each row into the state as it arrives, and also keeps the rows,
+ * which is how two partial states join when no combine joins them (MeosAggregate#gathers). */
 public final class MeosAggState {{
 
     /** The Flink SQL type of an accumulator. */
@@ -3842,7 +3812,7 @@ public final class MeosAggState {{
     int overload = -1;
     ArrayList<Object[]> rows;
 
-    /** Fold the arguments of one row into the state, by the roles of overload k, or gather them
+    /** Fold the arguments of one row into the state, by the roles of overload k, keeping the row
      * when the aggregate has no combine; a row with a null argument is skipped. */
     public void add(MeosAggregate[] roles, int k, Object... values) {{
         for (Object v : values) {{
@@ -3857,7 +3827,6 @@ public final class MeosAggState {{
                 rows = new ArrayList<>();
             }}
             rows.add(values.clone());
-            return;
         }}
         Pointer s = r.step(r.read(state), values);
         try {{
@@ -3867,8 +3836,10 @@ public final class MeosAggState {{
         }}
     }}
 
-    /** Join the partial states of others into this one; gathered rows join by being taken. */
+    /** Join the partial states of others into this one; the rows of an aggregate with no combine
+     * join by being taken, and the state is folded again over them in the order they were taken. */
     public void merge(MeosAggregate[] roles, Iterable<MeosAggState> others) {{
+        boolean taken = false;
         for (MeosAggState o : others) {{
             if (o.rows != null) {{
                 if (rows == null) {{
@@ -3876,6 +3847,7 @@ public final class MeosAggState {{
                 }}
                 rows.addAll(o.rows);
                 overload = o.overload;
+                taken = true;
                 continue;
             }}
             if (o.state == null) {{
@@ -3894,14 +3866,19 @@ public final class MeosAggState {{
                 r.release(s);
             }}
         }}
+        if (taken) {{
+            MeosAggregate r = roles[overload];
+            Pointer s = r.fold(rows);
+            try {{
+                state = r.write(s);
+            }} finally {{
+                r.release(s);
+            }}
+        }}
     }}
 
-    /** The result over the state, or over the gathered rows folded in order, null over no
-     * value. */
+    /** The result over the state, null over no value. */
     public Object value(MeosAggregate[] roles) {{
-        if (rows != null) {{
-            return roles[overload].finish(roles[overload].fold(rows));
-        }}
         return state == null ? null : roles[overload].finish(roles[overload].read(state));
     }}
 
