@@ -169,3 +169,35 @@ jobs:
         with:
           log: ${{ runner.temp }}/build.log
           min-tests: "1506"
+
+  # MobilitySpark, MobilityFlink and MobilityKafka bind the jar this repository builds and the
+  # surfaces its generator writes, so a change here is built and tested in each of them before it
+  # merges: each consumer's own CI runs, from its default branch, on this commit of JMEOS. The
+  # consumer states its build once, in its workflow; nothing of it is repeated here. They run after
+  # the build above, which has saved the libmeos their provisioning restores.
+  mobilityspark:
+    name: MobilitySpark
+    needs: build
+    uses: MobilityDB/MobilitySpark/.github/workflows/maven.yml@main
+    with:
+      consumer-repository: MobilityDB/MobilitySpark
+      jmeos-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      jmeos-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+  mobilityflink:
+    name: MobilityFlink
+    needs: build
+    uses: MobilityDB/MobilityFlink/.github/workflows/maven.yml@main
+    with:
+      consumer-repository: MobilityDB/MobilityFlink
+      jmeos-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      jmeos-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+  mobilitykafka:
+    name: MobilityKafka
+    needs: build
+    uses: MobilityDB/MobilityKafka/.github/workflows/maven.yml@main
+    with:
+      consumer-repository: MobilityDB/MobilityKafka
+      jmeos-repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      jmeos-ref: ${{ github.event.pull_request.head.sha || github.sha }}
