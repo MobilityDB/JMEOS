@@ -234,7 +234,7 @@ class ObjectClassMembersTest {
         assertTrue(widget.contains("GeneratedFunctions.widget_parts(getInner(), _count)"), widget);
         assertTrue(widget.contains("int _n = _count.getInt(0);"), widget);
         assertTrue(widget.contains("_out.add(new Widget(_r.getPointer((long) _i * Long.BYTES)));"), widget);
-        assertTrue(widget.contains("com.kenai.jffi.MemoryIO.getInstance().freeMemory(_r.address());"), widget);
+        assertTrue(widget.contains("functions.GeneratedFunctions.release(_r);"), widget);
     }
 
     @Test
@@ -245,9 +245,9 @@ class ObjectClassMembersTest {
         assertTrue(widget.contains("public java.util.List<Widget> split() {"), widget);
         assertTrue(widget.contains("GeneratedFunctions.widget_split(getInner(), _vbins, null, _tbins, _count)"),
                 widget);
-        assertTrue(widget.contains("com.kenai.jffi.MemoryIO.getInstance().freeMemory(_vbins.getLong(0));"),
+        assertTrue(widget.contains("functions.GeneratedFunctions.release(jnr.ffi.Pointer.wrap(jnr.ffi.Runtime.getSystemRuntime(), _vbins.getLong(0)));"),
                 widget);
-        assertTrue(widget.contains("com.kenai.jffi.MemoryIO.getInstance().freeMemory(_tbins.getLong(0));"),
+        assertTrue(widget.contains("functions.GeneratedFunctions.release(jnr.ffi.Pointer.wrap(jnr.ffi.Runtime.getSystemRuntime(), _tbins.getLong(0)));"),
                 widget);
     }
 }

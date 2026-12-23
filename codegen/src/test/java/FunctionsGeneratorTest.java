@@ -941,13 +941,17 @@ class FunctionsGeneratorTest {
             String json = """
                 {"families": [],
                   "functions": [{
-                    "family": "CORE", "name": "set_as_wkb",
+                    "family": "CORE", "name": "set_as_wkb", "ownership": "caller", "release": "meos_free",
                     "returnType": {"c": "uint8_t *", "canonical": "uint8_t *"},
                     "shape": {"outParams": ["size_out"]},
                     "params": [
                       {"name": "s",        "cType": "Set *", "canonical": "Set *"},
                       {"name": "size_out", "cType": "size_t *", "canonical": "size_t *"}
                     ]
+                  }, {
+                    "family": "CORE", "name": "meos_free",
+                    "returnType": {"c": "void", "canonical": "void"},
+                    "params": [{"name": "ptr", "cType": "void *", "canonical": "void *", "ownership": "freed"}]
                   }]
                 }
                 """;
@@ -964,7 +968,7 @@ class FunctionsGeneratorTest {
             String json = """
                 {"families": [],
                   "functions": [{
-                    "family": "CORE", "name": "temporal_as_wkb",
+                    "family": "CORE", "name": "temporal_as_wkb", "ownership": "caller", "release": "meos_free",
                     "returnType": {"c": "uint8_t *", "canonical": "uint8_t *"},
                     "shape": {"outParams": ["size_out"]},
                     "params": [
@@ -972,6 +976,10 @@ class FunctionsGeneratorTest {
                       {"name": "variant",  "cType": "uint8_t", "canonical": "uint8_t"},
                       {"name": "size_out", "cType": "size_t *", "canonical": "size_t *"}
                     ]
+                  }, {
+                    "family": "CORE", "name": "meos_free",
+                    "returnType": {"c": "void", "canonical": "void"},
+                    "params": [{"name": "ptr", "cType": "void *", "canonical": "void *", "ownership": "freed"}]
                   }]
                 }
                 """;
@@ -988,13 +996,17 @@ class FunctionsGeneratorTest {
             String json = """
                 {"families": [],
                   "functions": [{
-                    "family": "CORE", "name": "ttext_out",
+                    "family": "CORE", "name": "ttext_out", "ownership": "caller", "release": "meos_free",
                     "returnType": {"c": "char *", "canonical": "char *"},
                     "shape": {"outParams": ["size_out"]},
                     "params": [
                       {"name": "temp",     "cType": "const Temporal *", "canonical": "const Temporal *"},
                       {"name": "size_out", "cType": "size_t *", "canonical": "size_t *"}
                     ]
+                  }, {
+                    "family": "CORE", "name": "meos_free",
+                    "returnType": {"c": "void", "canonical": "void"},
+                    "params": [{"name": "ptr", "cType": "void *", "canonical": "void *", "ownership": "freed"}]
                   }]
                 }
                 """;
@@ -1002,7 +1014,7 @@ class FunctionsGeneratorTest {
             assertTrue(out.contains("public static String ttext_out(Pointer temp)"));
             assertTrue(out.contains("byte[] _bytes = new byte[(int) size_out.getLong(0) - 1];"));
             assertTrue(out.contains("new String(_bytes, java.nio.charset.StandardCharsets.UTF_8)"));
-            assertTrue(out.contains("_freeCStr(_result);"));
+            assertTrue(out.contains("meos_free(_result);"));
             assertFalse(out.contains("getString"));
         }
 
@@ -1012,11 +1024,15 @@ class FunctionsGeneratorTest {
             String json = """
                 {"families": [],
                   "functions": [{
-                    "family": "CORE", "name": "some_name",
+                    "family": "CORE", "name": "some_name", "ownership": "caller", "release": "meos_free",
                     "returnType": {"c": "char *", "canonical": "char *"},
                     "params": [
                       {"name": "temp", "cType": "const Temporal *", "canonical": "const Temporal *"}
                     ]
+                  }, {
+                    "family": "CORE", "name": "meos_free",
+                    "returnType": {"c": "void", "canonical": "void"},
+                    "params": [{"name": "ptr", "cType": "void *", "canonical": "void *", "ownership": "freed"}]
                   }]
                 }
                 """;
@@ -1054,7 +1070,7 @@ class FunctionsGeneratorTest {
             String json = """
                 {"families": [],
                   "functions": [{
-                    "family": "CORE", "name": "temporal_as_hexwkb",
+                    "family": "CORE", "name": "temporal_as_hexwkb", "ownership": "caller", "release": "meos_free",
                     "returnType": {"c": "char *", "canonical": "char *"},
                     "shape": {"outParams": ["size_out"]},
                     "params": [
@@ -1062,6 +1078,10 @@ class FunctionsGeneratorTest {
                       {"name": "variant",  "cType": "uint8_t", "canonical": "uint8_t"},
                       {"name": "size_out", "cType": "size_t *", "canonical": "size_t *"}
                     ]
+                  }, {
+                    "family": "CORE", "name": "meos_free",
+                    "returnType": {"c": "void", "canonical": "void"},
+                    "params": [{"name": "ptr", "cType": "void *", "canonical": "void *", "ownership": "freed"}]
                   }]
                 }
                 """;
@@ -1541,12 +1561,41 @@ class FunctionsGeneratorTest {
                 """.formatted(name, extra, type, type);
         }
 
+        /** meos_free, the function freeing a value that is one MEOS allocation. */
+        private static final String MEOS_FREE = """
+            {"family": "CORE", "name": "meos_free",
+             "returnType": {"c": "void", "canonical": "void"},
+             "params": [{"name": "ptr", "cType": "void *", "canonical": "void *", "ownership": "freed"}]}
+            """;
+
         @Test
-        @DisplayName("a result the catalog states released by free is released by free")
+        @DisplayName("a result the catalog states released by meos_free is released by meos_free")
         void ownedResultFreed() throws Exception {
             String out = generateFromJson(catalog(returning("temporal_copy", "Temporal *",
-                    "\"ownership\": \"caller\", \"release\": \"free\","), ""));
-            assertTrue(out.contains("return _own(_result, GeneratedFunctions::_freeAddress);"), out);
+                    "\"ownership\": \"caller\", \"release\": \"meos_free\",") + "," + MEOS_FREE, ""));
+            assertTrue(out.contains(
+                    "return _own(_result, _a -> meos_free(Pointer.wrap(Runtime.getSystemRuntime(), _a)));"), out);
+            assertFalse(out.contains("freeMemory"), out);
+        }
+
+        @Test
+        @DisplayName("a string the caller owns is freed by the release the catalog states, once copied")
+        void ownedStringFreedByItsRelease() throws Exception {
+            String out = generateFromJson(catalog(returning("temporal_as_text", "char *",
+                    "\"ownership\": \"caller\", \"release\": \"meos_free\",") + "," + MEOS_FREE, ""));
+            assertTrue(out.contains("String _str = _result.getString(0);\n\t\tmeos_free(_result);"), out);
+            assertFalse(out.contains("freeMemory"), out);
+        }
+
+        @Test
+        @DisplayName("a string whose release the catalog does not bind is refused")
+        void ownedStringWithoutReleaseIsRefused() {
+            Exception e = assertThrows(Exception.class,
+                    () -> generateFromJson(catalog(returning("temporal_as_text", "char *",
+                            "\"ownership\": \"caller\", \"release\": \"meos_free\","), "")));
+            Throwable cause = e instanceof java.lang.reflect.InvocationTargetException ? e.getCause() : e;
+            assertInstanceOf(IllegalStateException.class, cause, String.valueOf(cause));
+            assertTrue(cause.getMessage().contains("temporal_as_text"), cause.getMessage());
         }
 
         @Test
