@@ -467,8 +467,9 @@ public class ObjectClassGenerator {
             }
             for (String r : released) {
                 fence.append("            if (").append(r).append(".getLong(0) != 0) {\n")
-                     .append("                com.kenai.jffi.MemoryIO.getInstance().freeMemory(")
-                     .append(r).append(".getLong(0));\n            }\n");
+                     .append("                functions.GeneratedFunctions.release(jnr.ffi.Pointer.wrap(")
+                     .append("jnr.ffi.Runtime.getSystemRuntime(), ").append(r).append(".getLong(0)));\n")
+                     .append("            }\n");
             }
             return prelude + "        try {\n" + stmts.replaceAll("(?m)^", "    ")
                     + "        } finally {\n" + fence + "        }\n";
@@ -1022,7 +1023,7 @@ public class ObjectClassGenerator {
                 + "            _out.add(" + el[1] + ");\n"
                 + "        }\n"
                 // MEOS allocates the array; each element is a value of its own or copied above
-                + "        com.kenai.jffi.MemoryIO.getInstance().freeMemory(_r.address());\n"
+                + "        functions.GeneratedFunctions.release(_r);\n"
                 + "        return _out;\n"};
     }
 

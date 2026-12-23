@@ -76,9 +76,14 @@ public class FunctionsGenerator {
     /**
      * The function releasing the result of each wrapper when the collector reclaims it, by
      * wrapper name, from the ownership the catalog states (MEOS-API parser/ownership.py): the
-     * releasedBy of the result's type, or "free" for a type that is one allocation.
+     * release the catalog states for the result, the releaser of its type or #meos_free.
      */
     private final Map<String, String> releaseOf = new HashMap<>();
+    /**
+     * The function freeing each string or byte buffer a wrapper copies into Java, by wrapper
+     * name, from the release the catalog states for the result (#releaseOf).
+     */
+    private final Map<String, String> bufferReleaseOf = new HashMap<>();
     /** The arguments each wrapper hands over to MEOS, which frees them or replaces them by its result. */
     private final Map<String, List<String>> consumedOf = new HashMap<>();
     /**
@@ -280,9 +285,9 @@ public class FunctionsGenerator {
         }
         System.out.println("Functions parsed: " + functions.size());
         collectOwnership(root, functions);
-        System.out.println("Results released when collected: " + releaseOf.size() + " ("
-                + releaseOf.values().stream().filter(r -> !r.equals("free")).count()
-                + " by their type's releaser); arguments handed over in "
+        System.out.println("Results released when collected: " + releaseOf.size()
+                + "; strings and byte buffers freed once copied: " + bufferReleaseOf.size()
+                + "; arguments handed over in "
                 + consumedOf.size() + " functions");
         unreleased.forEach((type, n) -> System.out.println("Not released: " + n + " result(s) of " + type));
         if (!returnedStructs.isEmpty()) {
@@ -354,10 +359,10 @@ public class FunctionsGenerator {
     /**
      * Fills {@link #releaseOf} and {@link #consumedOf} from the ownership the catalog states
      * (MEOS-API parser/ownership.py), as PyMEOS-CFFI's result_release reads it: a result the
-     * caller owns is released by its {@code release}, the function releasing it whole or
-     * "free", and a result stating none (a skip list, a raster, an array read as views into it)
-     * is not released. A string or a byte buffer is copied and freed already, and a releaser
-     * left unbound has no wrapper to call.
+     * caller owns is released by its {@code release}, the function releasing it whole, and a
+     * result stating none (a skip list, a raster, an array read as views into it) is not
+     * released. A string or a byte buffer is copied, then freed by its {@code release}
+     * (#bufferReleaseOf), and a releaser left unbound has no wrapper to call.
      */
     private void collectOwnership(JsonNode root, List<FunctionDef> functions) {
         Map<String, JsonNode> entries = new HashMap<>();
@@ -389,16 +394,32 @@ public class FunctionsGenerator {
             }
             String canonical = String.join(" ", fn.path("returnType").path("canonical").asText("").trim().split("\\s+"));
             String compact = canonical.replace(" ", "");
+            String release = fn.path("release").asText("");
             if (compact.equals("char*") || compact.equals("uint8_t*")) {
+                if (bound.contains(release)) {
+                    bufferReleaseOf.put(def.name(), release);
+                }
                 continue;
             }
-            String release = fn.path("release").asText("");
-            if (release.equals("free") || bound.contains(release)) {
+            if (bound.contains(release)) {
                 releaseOf.put(def.name(), release);
             } else {
                 unreleased.merge(canonical, 1, Integer::sum);
             }
         }
+    }
+
+    /**
+     * The function freeing the string or byte buffer fn answers once it is copied, the release
+     * the catalog states for it, as #collectOwnership reads #releaseOf for a value.
+     */
+    private String bufferRelease(FunctionDef fn) {
+        String release = bufferReleaseOf.get(fn.name);
+        if (release == null) {
+            throw new IllegalStateException("the catalog states no bound release for the result of "
+                    + fn.name);
+        }
+        return release;
     }
 
     private void collectStructNames(JsonNode root) {
@@ -1504,20 +1525,12 @@ public class FunctionsGenerator {
                 """);
 
         sb.append("public class GeneratedFunctions {\n");
-        // Native deallocator for char* returned by owning MEOS functions.
-        // MEOS standalone allocates with the system malloc (palloc/pfree map to
-        // malloc/free outside PostgreSQL); jffi's MemoryIO.freeMemory calls that
-        // free. jffi is the native layer jnr-ffi itself runs on, so it shares the
-        // classloader of every JMEOS call and needs no internal JDK API.
+        // A MEOS allocation goes back through meos_free, to the free function of the
+        // allocator meos_initialize_allocator installs, the one that served it.
         sb.append("""
-                \t/** Free a char* returned by an owning (non-const) MEOS function. Null-safe. */
-                \tprivate static void _freeCStr(Pointer _p) {
-                \t\tif (_p != null) com.kenai.jffi.MemoryIO.getInstance().freeMemory(_p.address());
-                \t}
-
-                \t/** Free the MEOS allocation at an address, as MEOS's free does. */
+                \t/** Free the MEOS allocation at an address by meos_free. */
                 \tprivate static void _freeAddress(long _address) {
-                \t\tcom.kenai.jffi.MemoryIO.getInstance().freeMemory(_address);
+                \t\tmeos_free(Pointer.wrap(Runtime.getSystemRuntime(), _address));
                 \t}
 
                 \t/** The cleaner releasing every MEOS value a wrapper returns to its caller. */
@@ -2036,7 +2049,7 @@ public class FunctionsGenerator {
             sb.append("\t\tif (_result == null) return null;\n");
             sb.append("\t\tbyte[] _bytes = new byte[(int) ").append(sizeOut).append(".getLong(0)];\n");
             sb.append("\t\t_result.get(0, _bytes, 0, _bytes.length);\n");
-            sb.append("\t\t_freeCStr(_result);\n");
+            sb.append("\t\t").append(bufferRelease(fn)).append("(_result);\n");
             sb.append("\t\treturn _bytes;\n");
         } else if (isOwnedCharReturn(fn.retCType)) {
             // Interface returns Pointer (owned char*). Copy the string, free the
@@ -2055,7 +2068,7 @@ public class FunctionsGenerator {
             } else {
                 sb.append("\t\tString _str = _result.getString(0);\n");
             }
-            sb.append("\t\t_freeCStr(_result);\n");
+            sb.append("\t\t").append(bufferRelease(fn)).append("(_result);\n");
             sb.append("\t\treturn _str;\n");
         } else {
             sb.append("\t\tvar _result = ").append(call).append("\n").append(fence);
@@ -2072,9 +2085,8 @@ public class FunctionsGenerator {
             } else if (releaseOf.containsKey(fn.name) && wrapperReturnType.equals("Pointer")) {
                 // A value the caller owns is released when its Pointer is collected.
                 String release = releaseOf.get(fn.name);
-                sb.append("\t\treturn _own(_result, ").append(release.equals("free")
-                        ? "GeneratedFunctions::_freeAddress"
-                        : "_a -> " + release + "(Pointer.wrap(Runtime.getSystemRuntime(), _a))");
+                sb.append("\t\treturn _own(_result, ")
+                        .append("_a -> " + release + "(Pointer.wrap(Runtime.getSystemRuntime(), _a))");
                 for (String kept : keptOf.getOrDefault(fn.name, List.of())) {
                     sb.append(", ").append(kept);
                 }
