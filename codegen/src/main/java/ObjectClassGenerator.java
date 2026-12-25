@@ -273,6 +273,22 @@ public class ObjectClassGenerator {
         return cls == null || slot.path("canonical").asText("").contains("*") ? null : cls;
     }
 
+    /**
+     * Whether the member takes the array the catalog states ({@code shape.inputArrays}) as a Java
+     * array, an {@code int[]}, {@code long[]}, {@code double[]} or {@code boolean[]}, as
+     * #arrayElement reads one of these elements back, rather than as a list: an array of cells
+     * the class holds by value (#valueClass) is a list of those cells.
+     */
+    private boolean isJavaArray(JsonNode params, JsonNode spec) {
+        String name = spec.path("param").asText();
+        for (JsonNode p : params) {
+            if (name.equals(p.path("name").asText()) && valueClass.containsKey(p.path("typedef").asText(""))) {
+                return false;
+            }
+        }
+        return spec.path("element").path("canonical").asText().matches("int|int32_t|double|bool|int64_t|uint64_t|DateADT");
+    }
+
     /** Whether the class holds its value (#valueClass) rather than a pointer. */
     private boolean isByValue(String cls) {
         return valueJava.containsKey(cls);
@@ -554,7 +570,7 @@ public class ObjectClassGenerator {
      * through its pointer, else as #ObjectClassGenerator#marshalArg passes one such struct.
      */
     private Arg structElement(String elem, String fn, Set<String> generated) {
-        String t = cleanType(elem);
+        String t = structName(elem);
         boolean struct = false;
         for (JsonNode s : root.path("structs")) {
             struct |= s.path("name").asText().equals(t) && !s.path("fields").isEmpty();
@@ -673,8 +689,7 @@ public class ObjectClassGenerator {
             }
             if (countOf.containsKey(pname)) {
                 String arr = sanitize(countOf.get(pname));
-                boolean list = !arrays.get(countOf.get(pname)).path("element").path("canonical").asText()
-                        .matches("int|int32_t|double|bool");
+                boolean list = !isJavaArray(params, arrays.get(countOf.get(pname)));
                 call.add(list ? "(" + arr + " == null ? 0 : " + arr + ".size())"
                         : "(" + arr + " == null ? 0 : " + arr + ".length)");
                 continue;
@@ -704,9 +719,21 @@ public class ObjectClassGenerator {
                     args.add(new Arg("java.util.List<" + held + ">", name, buf));
                     fill = buf + ".putPointer((long) _i * Long.BYTES, " + name + ".get(_i).getInner());";
                     kept.add(name);
-                } else if (elem.matches("int|int32_t|double")) {
-                    String jt = elem.equals("double") ? "double" : "int";
-                    String width = elem.equals("double") ? "Double.BYTES" : "Integer.BYTES";
+                } else if (valueJava.getOrDefault(valueClass.get(p.path("typedef").asText("")), "").equals("long")) {
+                    // A cell the class holds by value (an H3 index, a quadbin) is its 64-bit value
+                    String vc = valueClass.get(p.path("typedef").asText(""));
+                    args.add(new Arg("java.util.List<" + vc + ">", name, buf));
+                    fill = buf + ".putLong((long) _i * Long.BYTES, " + name + ".get(_i).value());";
+                } else if (elem.equals("TimestampTz")) {
+                    // As #arrayElement reads a timestamp back, through MeosConvert
+                    args.add(new Arg("java.util.List<java.time.OffsetDateTime>", name, buf));
+                    fill = buf + ".putLong((long) _i * Long.BYTES, functions.MeosConvert.toTimestampTz("
+                            + name + ".get(_i)));";
+                } else if (isJavaArray(params, arrays.get(pname)) && !elem.equals("bool")) {
+                    // As #arrayElement reads them back: a date is its int, a 64-bit integer its long
+                    String jt = elem.equals("double") ? "double" : elem.matches("int64_t|uint64_t") ? "long" : "int";
+                    String width = elem.equals("double") ? "Double.BYTES"
+                            : jt.equals("long") ? "Long.BYTES" : "Integer.BYTES";
                     args.add(new Arg(jt + "[]", name, buf));
                     prelude.append("        Pointer ").append(buf).append(" = null;\n")
                            .append("        if (").append(name).append(" != null) {\n")
@@ -722,7 +749,7 @@ public class ObjectClassGenerator {
                     // element's bytes at the stride the catalog's layout gives, as
                     // ObjectLayerGenerator#structSize reads an array of spans back.
                     Arg e = structElement(elem, f.path("name").asText(), generated);
-                    int stride = structSize(root, elem);
+                    int stride = structSize(root, structName(elem));
                     String expr = e.callExpr().replace("_e", name + ".get(_i)");
                     args.add(new Arg("java.util.List<? extends " + e.javaType() + ">",
                             name, buf));
@@ -1595,6 +1622,14 @@ public class ObjectClassGenerator {
 
     static String cleanType(String c) {
         return c.replace("const ", "").trim();
+    }
+
+    /**
+     * The name the catalog's {@code structs} give the struct of a C type: its tag dropped, as
+     * {@code struct Cbuffer}, the canonical of an element, is the struct {@code Cbuffer}.
+     */
+    static String structName(String c) {
+        return cleanType(c).replaceFirst("^struct ", "");
     }
 
     private static final Set<String> JAVA_KEYWORDS = Set.of(
