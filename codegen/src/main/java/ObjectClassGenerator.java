@@ -26,6 +26,7 @@
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.File;
@@ -282,6 +283,78 @@ public class ObjectClassGenerator {
     private JsonNode encoding(String cls) {
         String ct = ctype.get(cls);
         return ct == null ? root.path("typeEncodings").path("") : root.path("typeEncodings").path(ct);
+    }
+
+    /**
+     * The class of the operand at position {@code i} of f, as the SQL signatures of f state it: the
+     * class whose SQL type each signature gives there, the nearest common class when they give
+     * several, so that two functions taking one C type for different SQL types
+     * ({@code tintersects_geo_tgeo} over {@code tgeometry}, {@code tintersects_geo_trgeometry} over
+     * {@code trgeometry}) are two Java overloads the compiler tells apart. {@code held}, the class of
+     * the C type, when a signature differs from f in arity, names a type no class has, or the class
+     * is not below {@code held}.
+     */
+    private String operandClass(JsonNode f, JsonNode sigs, int i, String held, Set<String> generated) {
+        if (held == null || sigs.isEmpty()) {
+            return held;
+        }
+        String common = null;
+        for (JsonNode sig : sigs) {
+            JsonNode args = sig.path("args");
+            if (args.size() != f.path("params").size()) {
+                return held;
+            }
+            String cls = classOfSqlType(args.path(i).asText(), generated);
+            if (cls == null) {
+                return held;
+            }
+            common = common == null ? cls : nearestCommon(common, cls);
+            if (common == null) {
+                return held;
+            }
+        }
+        return isSelfOrAncestor(held, common) ? common : held;
+    }
+
+    /**
+     * The SQL signatures of f that apply to a member of the class: those whose operand at the
+     * receiver's position is of the class, of a class below it or of a class above it, so that
+     * {@code set_distance} on {@code IntSet} reads only the signature over {@code intset}; every
+     * signature for a static member or when none applies.
+     */
+    private JsonNode applicableSignatures(JsonNode f, int receiver, String cls, Set<String> generated) {
+        JsonNode sigs = f.path("sqlSignatures");
+        if (receiver < 0 || sigs.isEmpty()) {
+            return sigs;
+        }
+        ArrayNode out = new ObjectMapper().createArrayNode();
+        for (JsonNode sig : sigs) {
+            String r = classOfSqlType(sig.path("args").path(receiver).asText(), generated);
+            if (r != null && (isSelfOrAncestor(cls, r) || isSelfOrAncestor(r, cls))) {
+                out.add(sig);
+            }
+        }
+        return out.isEmpty() ? sigs : out;
+    }
+
+    /** The generated class whose SQL type is {@code sql}, or {@code null}. */
+    private String classOfSqlType(String sql, Set<String> generated) {
+        for (String cls : generated) {
+            if (sql.equals(sqlType(cls))) {
+                return cls;
+            }
+        }
+        return null;
+    }
+
+    /** The nearest class both classes are or descend from, or {@code null}. */
+    private String nearestCommon(String a, String b) {
+        for (String c = a; c != null; c = parent.get(c)) {
+            if (isSelfOrAncestor(c, b)) {
+                return c;
+            }
+        }
+        return null;
     }
 
     /** The class's SQL type, its MEOS type's name without its {@code T_}, lower-cased. */
@@ -603,7 +676,7 @@ public class ObjectClassGenerator {
      * buffer as a {@code byte[]}; {@code null} with the member deferred when one cannot cross.
      */
     private Call call(JsonNode f, List<String> given, int receiver, String self, Set<String> generated,
-                      String where) {
+                      String where, JsonNode sigs) {
         JsonNode params = f.path("params");
         Set<String> outs = outParams(f);
         String result = resultOut(f);
@@ -767,7 +840,7 @@ public class ObjectClassGenerator {
                 continue;
             }
             String vc = valueClassOf(p);
-            String held = heldClass(pC, generated);
+            String held = operandClass(f, sigs, i, heldClass(pC, generated), generated);
             String t = pointee(pC);
             Arg a;
             if (vc != null) {
@@ -1108,7 +1181,7 @@ public class ObjectClassGenerator {
      * receiver is the parameter of the class's own type, the second one for an operator the model
      * reflects onto its right operand ({@code receiver: right}); a member with none is static.
      */
-    private Method member(String cls, JsonNode entry, Set<String> generated) {
+    private Method member(String cls, JsonNode entry, Set<String> generated, boolean exact) {
         String fn = entry.path("function").asText();
         String name = entry.path("ooName").asText();
         String where = cls + "." + name;
@@ -1126,7 +1199,8 @@ public class ObjectClassGenerator {
         JsonNode r = params.path(at);
         boolean own = !r.isMissingNode() && (isByValue(cls) ? cls.equals(valueClassOf(r))
                 : isSelfOrAncestor(heldClass(FunctionsGenerator.slotType(r), generated), cls));
-        Call c = call(f, List.of(), own ? at : -1, isByValue(cls) ? "value" : "getInner()", generated, where);
+        JsonNode sigs = exact ? applicableSignatures(f, own ? at : -1, cls, generated) : MissingNode.getInstance();
+        Call c = call(f, List.of(), own ? at : -1, isByValue(cls) ? "value" : "getInner()", generated, where, sigs);
         if (c == null) {
             return null;
         }
@@ -1167,7 +1241,7 @@ public class ObjectClassGenerator {
             }
             String where = cls + "." + name;
             String v = isByValue(cls) ? "_v.value()" : "_v.getInner()";
-            Call c = call(f, List.of("_state", v), -1, null, generated, where);
+            Call c = call(f, List.of("_state", v), -1, null, generated, where, MissingNode.getInstance());
             String[] ans = c == null ? null
                     : fin == null ? answer(f, "_state", generated, true)
                     : answer(fin, "GeneratedFunctions." + fin.path("name").asText() + "(_state)", generated, true);
@@ -1356,15 +1430,31 @@ public class ObjectClassGenerator {
                     signatures.add(signature(m));
                 }
                 List<Method> more = new ArrayList<>();
+                List<JsonNode> entries = new ArrayList<>();
                 JsonNode spec = root.path("objectModel").path("classes").path(cls);
                 for (String kind : new String[] {"methods", "operators"}) {
                     for (JsonNode entry : spec.path(kind)) {
                         if (entry.path("ooExclude").asBoolean(false)) {
                             continue;
                         }
-                        Method m = member(cls, entry, generated);
+                        Method m = member(cls, entry, generated, false);
                         if (m != null) {
                             more.add(m);
+                            entries.add(entry);
+                        }
+                    }
+                }
+                // Members the class of their C types gives one Java signature take the classes their
+                // SQL signatures state, so the compiler tells the MEOS functions apart.
+                Map<String, Integer> shared = new HashMap<>();
+                for (Method m : more) {
+                    shared.merge(signature(m), signatures.contains(signature(m)) ? 2 : 1, Integer::sum);
+                }
+                for (int k = 0; k < more.size(); k++) {
+                    if (shared.get(signature(more.get(k))) > 1) {
+                        Method exact = member(cls, entries.get(k), generated, true);
+                        if (exact != null) {
+                            more.set(k, exact);
                         }
                     }
                 }
