@@ -966,7 +966,8 @@ class SqlModel:
 
 
 def _default_literal(sql, lit):
-    """The Java literal for a SQL default, or None when it is not a plain constant."""
+    """The Java literal for a SQL default, or None when it is not a plain constant: a time
+    literal is the call reading it (#MeosSqlRuntime.timestamptzIn)."""
     if lit is None:
         return None
     v = lit.strip()
@@ -974,6 +975,12 @@ def _default_literal(sql, lit):
         v = v[1:-1]
         if sql in ('text', 'cstring'):
             return json.dumps(v)
+        # A time literal is read by the MEOS parser, in the time zone of MEOS for a timestamp,
+        # as MobilityDB reads the default in the session time zone.
+        reader = {'timestamptz': 'timestamptzIn', 'date': 'dateIn',
+                  'interval': 'durationIn'}.get(sql)
+        if reader:
+            return f'MeosSqlRuntime.{reader}({json.dumps(v)})'
     try:
         if sql in ('integer', 'smallint'):
             return str(int(v))
@@ -2795,6 +2802,27 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
 
     public static java.time.Duration duration(Pointer p) {
         return functions.MeosConvert.toDuration(p);
+    }
+
+    /** The timestamp a SQL literal states, read by the MEOS parser in its time zone, as
+     * MobilityDB reads a default such as the time origin '2000-01-03'. */
+    public static java.time.Instant timestamptzIn(String s) {
+        return functions.GeneratedFunctions.timestamptz_in(s, -1).toInstant();
+    }
+
+    /** The date a SQL literal states, read by the MEOS parser. */
+    public static java.time.LocalDate dateIn(String s) {
+        return date(functions.GeneratedFunctions.date_in(s));
+    }
+
+    /** The interval a SQL literal states, read by the MEOS parser. */
+    public static java.time.Duration durationIn(String s) {
+        Pointer p = functions.GeneratedFunctions.interval_in(s, -1);
+        try {
+            return duration(p);
+        } finally {
+            free(p);
+        }
     }
 }
 '''
