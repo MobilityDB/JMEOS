@@ -57,7 +57,10 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
 5. **A binding's object layer is generated from the catalog's object model.** `ObjectClassGenerator`
    writes every file of the package `types` at `generate-sources`, 154 over the catalog of MobilityDB
    `d82c128b16`: every class, method, name and default string comes from `objectModel`, and no
-   hand-written class stands beside them.
+   hand-written class stands beside them. A member takes each operand as the class of its C type;
+   members the classes of their C types give one Java signature take instead the classes their SQL
+   signatures state (`sqlSignatures`), so each MEOS function is an overload the compiler tells apart
+   (`tIntersects(TCBuffer)` and `tIntersects(TRGeometry)` of `Geometry`).
 
 ## What is written by hand
 
