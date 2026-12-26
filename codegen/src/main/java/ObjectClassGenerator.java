@@ -64,7 +64,9 @@ import java.util.stream.Stream;
  * ({@code classes.<Class>.methods}/{@code operators}) and the aggregates of the catalog over its values
  * ({@code aggregates}), as PyMEOS's {@code tools/oo_codegen/classgen.py} writes the classes of a
  * family: #member, #aggregates. An array the catalog states a function answers
- * ({@code shape.arrayReturn}) is a {@code java.util.List} of its elements.
+ * ({@code shape.arrayReturn}) is a {@code java.util.List} of its elements; the rows its SQL signatures
+ * state the columns of ({@code sqlSignatures[].columns}) are a list of generated records, one a row,
+ * as Spark and Flink answer each set-returning signature as an array of its rows: #rowMember.
  *
  * <p>Usage: {@code ObjectClassGenerator <meos-idl.json> <output dir>}
  */
@@ -117,6 +119,14 @@ public class ObjectClassGenerator {
     /** The Java type of the value a by-value class holds: the type its wrappers take and answer. */
     private final Map<String, String> valueJava = new HashMap<>();
     private final List<String> deferred = new ArrayList<>();
+    /** The records the members answering rows answer, by name: the Java type and name of each field. */
+    private final Map<String, List<String[]>> rowRecords = new TreeMap<>();
+    /** The SQL type each record is the row of, or the SQL function answering it. */
+    private final Map<String, String> rowOf = new HashMap<>();
+    /** The members a class hands to the classes below it, whose rows it cannot name alone. */
+    private final Map<String, List<JsonNode>> inheritedRows = new HashMap<>();
+    /** The out-parameters of the member being built that #call gives a slot the rows are read from. */
+    private Set<String> rowSlots = Set.of();
 
     /**
      * The catalog with each member the object model gives a {@code readableName} ({@code everLessThan}
@@ -730,6 +740,13 @@ public class ObjectClassGenerator {
                 call.add(self);
                 continue;
             }
+            if (rowSlots.contains(pname)) {
+                // An output array of a column, or its length, read once the call returns
+                prelude.append("        Pointer _").append(name).append(" = jnr.ffi.Memory.allocateDirect(")
+                       .append("jnr.ffi.Runtime.getSystemRuntime(), Long.BYTES, true);\n");
+                call.add("_" + name);
+                continue;
+            }
             if (pname.equals(arrayCount(f))) {
                 prelude.append("        Pointer _count = jnr.ffi.Memory.allocateDirect(")
                        .append("jnr.ffi.Runtime.getSystemRuntime(), Long.BYTES);\n");
@@ -1106,6 +1123,435 @@ public class ObjectClassGenerator {
         return sb.toString();
     }
 
+    /** Whether a SQL signature of f states the columns of the rows it answers. */
+    private static boolean hasRows(JsonNode f) {
+        for (JsonNode s : f.path("sqlSignatures")) {
+            if (!s.path("columns").isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The SQL name of the function a signature of f states. */
+    private static String sqlName(JsonNode f, JsonNode sig) {
+        return sig.path("sqlName").asText(f.path("sqlfn").asText());
+    }
+
+    /**
+     * The signatures stating the rows a member of the class answers: those over the class, a class
+     * above it or a class below it; of these, when they are of several SQL functions
+     * ({@code valueCount} and {@code valuePercent} over {@code raster_value_count}), those of the SQL
+     * function the member is named as.
+     */
+    private List<JsonNode> rowSignatures(JsonNode f, String name, int receiver, String cls,
+                                         Set<String> generated) {
+        List<JsonNode> out = new ArrayList<>();
+        for (JsonNode sig : f.path("sqlSignatures")) {
+            if (sig.path("columns").isEmpty()) {
+                continue;
+            }
+            String r = receiver < 0 ? null
+                    : classOfSqlType(sig.path("args").path(receiver).asText(), generated);
+            if (receiver < 0 || (r != null && (isSelfOrAncestor(cls, r) || isSelfOrAncestor(r, cls)))) {
+                out.add(sig);
+            }
+        }
+        // Every signature when none is over a type of a class (a raster), as #applicableSignatures
+        boolean classed = false;
+        for (JsonNode sig : f.path("sqlSignatures")) {
+            classed |= receiver >= 0 && classOfSqlType(sig.path("args").path(receiver).asText(), generated) != null;
+        }
+        if (!classed) {
+            for (JsonNode sig : f.path("sqlSignatures")) {
+                if (!sig.path("columns").isEmpty() && !out.contains(sig)) {
+                    out.add(sig);
+                }
+            }
+        }
+        Set<String> sql = new HashSet<>();
+        for (JsonNode s : out) {
+            sql.add(sqlName(f, s));
+        }
+        if (sql.size() > 1) {
+            out.removeIf(s -> !sqlName(f, s).equals(name));
+        }
+        return out;
+    }
+
+    /**
+     * The name of the record a row of the signature is: its SQL type ({@code ret}), each word of it
+     * spelled as the class of that name spells it ({@code int_tstzspanset} is
+     * {@code IntTsTzSpanSet}), else the SQL name of the function when the type is {@code record}
+     * ({@code jsonbEach} is {@code JsonbEach}).
+     */
+    private static String rowName(JsonNode f, JsonNode sig, Set<String> generated) {
+        String ret = sig.path("ret").asText();
+        if (ret.equals("record")) {
+            String n = sqlName(f, sig);
+            return Character.toUpperCase(n.charAt(0)) + n.substring(1);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String word : ret.split("_")) {
+            String cls = generated.stream().filter(c -> c.equalsIgnoreCase(word)).findFirst().orElse(null);
+            sb.append(cls != null ? cls : Character.toUpperCase(word.charAt(0)) + word.substring(1));
+        }
+        return sb.toString();
+    }
+
+    /** The name of the field of a column in the Java idiom: {@code frame_id} is {@code frameId}, {@code W} is {@code w}. */
+    static String fieldName(String column) {
+        StringBuilder sb = new StringBuilder();
+        boolean up = false;
+        for (char ch : column.toCharArray()) {
+            if (ch == '_') {
+                up = sb.length() > 0;
+                continue;
+            }
+            sb.append(sb.length() == 0 ? Character.toLowerCase(ch) : up ? Character.toUpperCase(ch) : ch);
+            up = false;
+        }
+        return sanitize(sb.toString());
+    }
+
+    /** The primitive of a boxed Java type, or the type itself. */
+    private static String unboxed(String t) {
+        return switch (t) {
+            case "Integer" -> "int";
+            case "Long" -> "long";
+            case "Double" -> "double";
+            case "Boolean" -> "boolean";
+            default -> t;
+        };
+    }
+
+    /**
+     * The class of a column, the nearest class above the classes of its SQL types over the
+     * signatures ({@code tint} and {@code tfloat} give {@code TNumber}), or {@code null} when one of
+     * them has no class.
+     */
+    private String columnClass(List<String> types, Set<String> generated) {
+        String common = null;
+        for (String t : types) {
+            String cls = classOfSqlType(t, generated);
+            if (cls == null) {
+                return null;
+            }
+            common = common == null ? cls : nearestCommon(common, cls);
+            if (common == null) {
+                return null;
+            }
+        }
+        return common;
+    }
+
+    /**
+     * The Java type of the pointer {@code ptr} to a value of the class {@code held} and how it is
+     * answered: as the class of the column when that class is below {@code held}, through the
+     * factory for a class whose values the factory discriminates, else through its constructor.
+     */
+    private String[] narrowed(String held, String ptr, List<String> types, Set<String> generated) {
+        String narrow = columnClass(types, generated);
+        if (narrow == null || narrow.equals(held) || !isSelfOrAncestor(held, narrow)) {
+            return new String[] {held, wrap(held, ptr)};
+        }
+        if (discriminated.contains(held)) {
+            return new String[] {narrow, "(" + narrow + ") " + wrap(held, ptr)};
+        }
+        return discriminated.contains(narrow) ? new String[] {held, wrap(held, ptr)}
+                : new String[] {narrow, wrap(narrow, ptr)};
+    }
+
+    /**
+     * The Java type of element {@code idx} of the C array {@code block} of elements of C type
+     * {@code elem}, and the statements declaring it as {@code var}, or {@code null}: a text as a
+     * {@code String}, freed once read; a pointer as #narrowed answers it; a scalar as
+     * #arrayElement reads it, held by the class of the column when MEOS passes that class by value.
+     */
+    private String[] rowElement(String elem, String block, String idx, String var, List<String> types,
+                                Set<String> generated) {
+        String e = cleanType(elem);
+        if (e.equals("text *")) {
+            String t = "_t" + var;
+            return new String[] {"String",
+                    "        Pointer " + t + " = " + block + ".getPointer((long) " + idx + " * Long.BYTES);\n"
+                    + "        String " + var + " = " + t + " == null ? null : GeneratedFunctions.text_to_cstring(" + t + ");\n"
+                    + "        if (" + t + " != null) {\n"
+                    + "            functions.GeneratedFunctions.release(" + t + ");\n        }\n"};
+        }
+        String held = e.endsWith("*") && !e.endsWith("**") ? heldClass(e.replace("struct ", ""), generated) : null;
+        String[] te;
+        if (held != null) {
+            te = narrowed(held, block + ".getPointer((long) " + idx + " * Long.BYTES)", types, generated);
+        } else {
+            String[] el = arrayElement(elem, generated);
+            if (el == null) {
+                return null;
+            }
+            te = new String[] {unboxed(el[0]), el[1].replaceAll("\\b_r\\b", block).replaceAll("\\b_i\\b", idx)};
+            String narrow = columnClass(types, generated);
+            if (narrow != null && isByValue(narrow) && te[0].equals(valueJava.get(narrow))) {
+                te = new String[] {narrow, "new " + narrow + "(" + te[1] + ")"};
+            }
+        }
+        return new String[] {te[0], "        " + te[0] + " " + var + " = " + te[1] + ";\n"};
+    }
+
+    /**
+     * The Java type of a column of the rows of f and the statements declaring its value in row
+     * {@code _i} as {@code var}, as the catalog states its source ({@code from}): the row's number
+     * ({@code ordinal}); an element of the array f answers, a field of it ({@code field}) or a
+     * value of a group of its elements ({@code element}); an element of an output array.
+     */
+    private String[] rowColumn(JsonNode f, JsonNode col, List<String> types, String var, boolean retSet,
+                                Set<String> generated) {
+        String from = col.path("from").asText();
+        String i = retSet ? "_i" : "0";
+        JsonNode ar = f.path("shape").path("arrayReturn");
+        if (from.equals("ordinal")) {
+            return new String[] {"int", "        int " + var + " = " + i + " + 1;\n"};
+        }
+        if (from.equals("return") && col.has("field")) {
+            String st = structName(ar.path("element").path("canonical").asText());
+            for (JsonNode s : root.path("structs")) {
+                if (!s.path("name").asText().equals(st)) {
+                    continue;
+                }
+                for (JsonNode fd : s.path("fields")) {
+                    if (!fd.path("name").asText().equals(col.path("field").asText())) {
+                        continue;
+                    }
+                    String at = "(long) " + i + " * " + s.path("sizeBytes").asInt() + " + "
+                            + fd.path("offset_bits").asInt() / 8;
+                    String fc = cleanType(fd.path("canonical").asText());
+                    String held = fc.endsWith("*") ? heldClass(fc, generated) : null;
+                    String[] te = held != null ? narrowed(held, "_r.getPointer(" + at + ")", types, generated)
+                            : switch (fc) {
+                                case "int", "int32_t", "uint32_t" -> new String[] {"int", "_r.getInt(" + at + ")"};
+                                case "int64_t", "uint64_t" -> new String[] {"long", "_r.getLong(" + at + ")"};
+                                case "double" -> new String[] {"double", "_r.getDouble(" + at + ")"};
+                                case "bool" -> new String[] {"boolean", "_r.getByte(" + at + ") != 0"};
+                                default -> null;
+                            };
+                    return te == null ? null
+                            : new String[] {te[0], "        " + te[0] + " " + var + " = " + te[1] + ";\n"};
+                }
+            }
+            return null;
+        }
+        if (from.equals("return") && col.has("element")) {
+            int k = col.path("element").asInt();
+            String idx = retSet ? (ar.has("groupSize") ? "_i * " + ar.path("groupSize").asInt() + " + " + k : null)
+                    : String.valueOf(k);
+            if (idx == null) {
+                return null;
+            }
+            String[] e = rowElement(ar.path("element").path("canonical").asText(), "_r", idx, var, types, generated);
+            if (e != null && col.has("offset")) {
+                e[1] = e[1].replace(";\n", " + " + col.path("offset").asInt() + ";\n");
+            }
+            return e;
+        }
+        if (from.equals("return")) {
+            if (ar.isMissingNode()) {
+                String held = heldClass(cleanType(FunctionsGenerator.slotType(f.path("returnType"))), generated);
+                String[] te = held == null ? null : narrowed(held, "_r", types, generated);
+                return te == null ? null : new String[] {te[0], "        " + te[0] + " " + var + " = " + te[1] + ";\n"};
+            }
+            return rowElement(ar.path("element").path("canonical").asText(), "_r", i, var, types, generated);
+        }
+        for (JsonNode p : f.path("params")) {
+            if (!p.path("name").asText().equals(from)) {
+                continue;
+            }
+            String pc = cleanType(FunctionsGenerator.slotType(p));
+            if (!pc.endsWith("**")) {
+                return null;
+            }
+            String elem = pc.substring(0, pc.length() - 2).trim();
+            String block = "_a" + sanitize(from);
+            boolean list = false;
+            for (JsonNode a : f.path("shape").path("outputArrays")) {
+                list |= a.path("param").asText().equals(from) && a.has("lengthFrom");
+            }
+            if (!list) {
+                return rowElement(elem, block, i, var, types, generated);
+            }
+            // An array column: every element, as many as the length the call writes
+            String[] e = rowElement(elem, block, "_j", var + "e", types, generated);
+            if (e == null) {
+                return null;
+            }
+            String boxed = switch (e[0]) {
+                case "int" -> "Integer";
+                case "long" -> "Long";
+                case "double" -> "Double";
+                case "boolean" -> "Boolean";
+                default -> e[0];
+            };
+            String type = "java.util.List<" + boxed + ">";
+            String n = "_" + sanitize(f.path("shape").path("outputArrays").get(0).path("lengthFrom").path("name").asText());
+            return new String[] {type,
+                    "        " + type + " " + var + " = new java.util.ArrayList<>();\n"
+                    + "        for (int _j = 0; _j < " + n + ".getInt(0); _j++) {\n"
+                    + e[1].replaceAll("(?m)^", "    ")
+                    + "            " + var + ".add(" + var + "e);\n        }\n"};
+        }
+        return null;
+    }
+
+    /**
+     * The member answering the rows of f, as the catalog's signatures over the class state them: a
+     * list of records, one a row, or the record of the one row a signature not {@code retSet}
+     * answers. The record is named as #rowName names it, and its fields are the columns, in their
+     * order. A member over a class whose signatures name several records goes to the classes below
+     * it, each answering the record its own signatures name.
+     */
+    private Method rowMember(String cls, JsonNode entry, JsonNode f, int receiver, Set<String> generated,
+                             String where) {
+        String name = entry.path("ooName").asText();
+        List<JsonNode> sigs = rowSignatures(f, name, receiver, cls, generated);
+        Set<String> names = new TreeSet<>();
+        for (JsonNode s : sigs) {
+            names.add(rowName(f, s, generated));
+        }
+        if (names.size() > 1) {
+            boolean below = false;
+            for (Map.Entry<String, String> e : parent.entrySet()) {
+                if (cls.equals(e.getValue()) && generated.contains(e.getKey())) {
+                    inheritedRows.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(entry);
+                    below = true;
+                }
+            }
+            if (!below) {
+                deferred.add(where + " — rows of the records " + names);
+            }
+            return null;
+        }
+        if (names.isEmpty()) {
+            // A member a class above hands down answers no row over a class no signature is of
+            if (!inheritedRows.getOrDefault(cls, List.of()).contains(entry)) {
+                deferred.add(where + " — no signature of " + f.path("name").asText() + " states its rows");
+            }
+            return null;
+        }
+        String rec = names.iterator().next();
+        JsonNode sig = sigs.get(0);
+        boolean retSet = sig.path("retSet").asBoolean(false);
+        if (generated.contains(rec)) {
+            deferred.add(where + " — its record " + rec + " is the name of a class");
+            return null;
+        }
+        Set<String> slots = new HashSet<>();
+        List<String> blocks = new ArrayList<>();
+        for (JsonNode a : f.path("shape").path("outputArrays")) {
+            slots.add(a.path("param").asText());
+            blocks.add(sanitize(a.path("param").asText()));
+            if (a.path("lengthFrom").path("kind").asText().equals("param")) {
+                slots.add(a.path("lengthFrom").path("name").asText());
+            }
+        }
+        rowSlots = slots;
+        Call c;
+        try {
+            c = call(f, List.of(), receiver, isByValue(cls) ? "value" : "getInner()", generated, where,
+                    MissingNode.getInstance());
+        } finally {
+            rowSlots = Set.of();
+        }
+        if (c == null) {
+            return null;
+        }
+        List<String[]> fields = new ArrayList<>();
+        StringBuilder read = new StringBuilder();
+        List<String> vars = new ArrayList<>();
+        int k = 0;
+        for (JsonNode col : sig.path("columns")) {
+            List<String> types = new ArrayList<>();
+            for (JsonNode s : sigs) {
+                JsonNode other = s.path("columns").path(k);
+                if (!other.path("name").asText().equals(col.path("name").asText())
+                        || !other.path("from").asText().equals(col.path("from").asText())) {
+                    deferred.add(where + " — the columns of " + rec + " differ between its signatures");
+                    return null;
+                }
+                types.add(other.path("type").asText());
+            }
+            String var = "_c" + k++;
+            String[] rc = rowColumn(f, col, types, var, retSet, generated);
+            if (rc == null) {
+                deferred.add(where + " — column " + col.path("name").asText() + " of " + rec);
+                return null;
+            }
+            fields.add(new String[] {rc[0], fieldName(col.path("name").asText())});
+            read.append(rc[1]);
+            vars.add(var);
+        }
+        List<String[]> known = rowRecords.get(rec);
+        if (known != null && !sameFields(known, fields)) {
+            deferred.add(where + " — its record " + rec + " has other fields elsewhere");
+            return null;
+        }
+        rowRecords.put(rec, fields);
+        rowOf.put(rec, sig.path("ret").asText().equals("record") ? sqlName(f, sig) : sig.path("ret").asText());
+
+        JsonNode ar = f.path("shape").path("arrayReturn");
+        StringBuilder free = new StringBuilder();
+        StringBuilder take = new StringBuilder();
+        for (String b : blocks) {
+            take.append("        Pointer _a").append(b).append(" = _").append(b).append(".getPointer(0);\n");
+            free.append("        if (_a").append(b).append(" != null) {\n")
+                .append("            functions.GeneratedFunctions.release(_a").append(b).append(");\n        }\n");
+        }
+        // MEOS allocates the arrays; each element is a value of its own or copied out of them
+        String freeR = ar.isMissingNode() ? "" : "        functions.GeneratedFunctions.release(_r);\n";
+        String make = "new " + rec + "(" + String.join(", ", vars) + ")";
+        String invoke = "GeneratedFunctions." + f.path("name").asText() + "(" + String.join(", ", c.call()) + ")";
+        String body = "        Pointer _r = " + invoke + ";\n" + take
+                + "        if (_r == null) {\n" + free.toString().replaceAll("(?m)^", "    ")
+                + "            return null;\n        }\n";
+        String type;
+        if (retSet) {
+            type = "java.util.List<" + rec + ">";
+            body += "        int _n = _count.getInt(0);\n"
+                    + "        " + type + " _out = new java.util.ArrayList<>(_n);\n"
+                    + "        for (int _i = 0; _i < _n; _i++) {\n"
+                    + read.toString().replaceAll("(?m)^", "    ")
+                    + "            _out.add(" + make + ");\n        }\n"
+                    + free + freeR + "        return _out;\n";
+        } else {
+            type = rec;
+            body += read + "        " + rec + " _out = " + make + ";\n" + free + freeR + "        return _out;\n";
+        }
+        return new Method(name, f.path("name").asText(), type, receiver < 0, c.args(), c.body(body));
+    }
+
+    /** Whether two records have the same fields, of the same types, in the same order. */
+    private static boolean sameFields(List<String[]> a, List<String[]> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!Arrays.equals(a.get(i), b.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The source of the record of a row: one field a column, as the catalog states them. */
+    private String recordSource(String rec) {
+        StringBuilder sb = new StringBuilder(header());
+        sb.append("/**\n * A row of {@code ").append(rowOf.get(rec))
+          .append("}: one field a column, in the order of its columns.\n */\npublic record ").append(rec).append('(');
+        List<String> parts = new ArrayList<>();
+        for (String[] fd : rowRecords.get(rec)) {
+            parts.add(fd[0] + " " + fd[1]);
+        }
+        sb.append(String.join(", ", parts)).append(") {\n}\n");
+        return sb.toString();
+    }
+
     /** The answer of a function answering an array: a list of its elements, or {@code null}. */
     private String[] arrayAnswer(JsonNode f, String invoke, Set<String> generated) {
         String elem = f.path("shape").path("arrayReturn").path("element").path("canonical").asText();
@@ -1226,6 +1672,9 @@ public class ObjectClassGenerator {
         JsonNode r = params.path(at);
         boolean own = !r.isMissingNode() && (isByValue(cls) ? cls.equals(valueClassOf(r))
                 : isSelfOrAncestor(heldClass(FunctionsGenerator.slotType(r), generated), cls));
+        if (hasRows(f)) {
+            return rowMember(cls, entry, f, own ? at : -1, generated, where);
+        }
         JsonNode sigs = exact ? applicableSignatures(f, own ? at : -1, cls, generated) : MissingNode.getInstance();
         Call c = call(f, List.of(), own ? at : -1, isByValue(cls) ? "value" : "getInner()", generated, where, sigs);
         if (c == null) {
@@ -1471,6 +1920,14 @@ public class ObjectClassGenerator {
                         }
                     }
                 }
+                // The members answering rows a class above hands down, whose records it cannot name
+                for (JsonNode entry : inheritedRows.getOrDefault(cls, List.of())) {
+                    Method m = member(cls, entry, generated, false);
+                    if (m != null) {
+                        more.add(m);
+                        entries.add(entry);
+                    }
+                }
                 // Members the class of their C types gives one Java signature take the classes their
                 // SQL signatures state, so the compiler tells the MEOS functions apart.
                 Map<String, Integer> shared = new HashMap<>();
@@ -1524,8 +1981,11 @@ public class ObjectClassGenerator {
             }
             Files.writeString(outDir.resolve(cls + ".java"), classSource(cls, superClass, methods, toString));
         }
-        System.out.println("ObjectClassGenerator: " + generated.size() + " classes, " + methodCount
-                + " methods, " + deferred.size() + " deferred");
+        for (String rec : rowRecords.keySet()) {
+            Files.writeString(outDir.resolve(rec + ".java"), recordSource(rec));
+        }
+        System.out.println("ObjectClassGenerator: " + generated.size() + " classes, " + rowRecords.size()
+                + " records, " + methodCount + " methods, " + deferred.size() + " deferred");
         for (String d : deferred) {
             System.out.println("  deferred: " + d);
         }
