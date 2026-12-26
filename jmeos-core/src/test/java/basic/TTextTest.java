@@ -593,7 +593,7 @@ public class TTextTest {
     @MethodSource("TText_tosequence")
     public void testToSequence(Temporal base, interpType interp, TTextSeq type) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        Temporal tmp = base.asTsequence(interp.getValue());
+        Temporal tmp = base.asTsequence(GeneratedFunctions.interptype_name(interp.getValue()));
         assertTrue(tmp instanceof TTextSeq);
         assertEquals(((TTextSeq) tmp).toString(), type.toString());
     }
@@ -603,7 +603,7 @@ public class TTextTest {
     @MethodSource("TText_tosequenceset")
     public void testToSequenceSet(Temporal base, interpType interp, TTextSeqSet type) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        Temporal tmp = base.asTsequenceset(interp.getValue());
+        Temporal tmp = base.asTsequenceset(GeneratedFunctions.interptype_name(interp.getValue()));
         assertTrue(tmp instanceof TTextSeqSet);
         assertEquals(((TTextSeqSet) tmp).toString(), type.toString());
     }

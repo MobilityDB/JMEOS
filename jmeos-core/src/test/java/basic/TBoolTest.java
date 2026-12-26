@@ -667,7 +667,7 @@ public class TBoolTest {
     @MethodSource("TBool_tosequence")
     public void testSequence(Temporal base, interpType type, TBoolSeq tseq) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        Temporal tmp = base.asTsequence(type.getValue());
+        Temporal tmp = base.asTsequence(GeneratedFunctions.interptype_name(type.getValue()));
         assertTrue(tmp instanceof TBoolSeq);
         assertEquals(((TBoolSeq) tmp).toString(), tseq.toString());
     }
@@ -677,7 +677,7 @@ public class TBoolTest {
     @MethodSource("TBool_tosequenceset")
     public void testSequenceSet(Temporal base, interpType type, TBoolSeqSet tseqset) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        Temporal tmp = base.asTsequenceset(type.getValue());
+        Temporal tmp = base.asTsequenceset(GeneratedFunctions.interptype_name(type.getValue()));
         assertTrue(tmp instanceof TBoolSeqSet);
         assertEquals(((TBoolSeqSet) tmp).toString(), tseqset.toString());
     }

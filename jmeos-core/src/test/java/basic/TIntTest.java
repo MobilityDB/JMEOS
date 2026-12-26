@@ -780,8 +780,8 @@ public class TIntTest {
     @MethodSource("tosequence")
     void testTosequence(Temporal source, String type, interpType interp, TIntSeq expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        System.out.println(source.asTsequence(interp.getValue()).startTimestamptz());
-        Temporal tmp = source.asTsequence(interp.getValue());
+        System.out.println(source.asTsequence(GeneratedFunctions.interptype_name(interp.getValue())).startTimestamptz());
+        Temporal tmp = source.asTsequence(GeneratedFunctions.interptype_name(interp.getValue()));
         assertTrue(tmp instanceof TIntSeq);
         assertEquals(tmp.toString(),expected.toString());
     }
@@ -791,8 +791,8 @@ public class TIntTest {
     @MethodSource("tosequenceset")
     void testTosequenceset(Temporal source, String type, interpType interp, TIntSeqSet expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        System.out.println(source.asTsequenceset(interp.getValue()).startTimestamptz());
-        Temporal tmp = source.asTsequenceset(interp.getValue());
+        System.out.println(source.asTsequenceset(GeneratedFunctions.interptype_name(interp.getValue())).startTimestamptz());
+        Temporal tmp = source.asTsequenceset(GeneratedFunctions.interptype_name(interp.getValue()));
         assertTrue(tmp instanceof TIntSeqSet);
         assertEquals(tmp.toString(),expected.toString());
 
