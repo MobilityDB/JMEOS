@@ -673,9 +673,9 @@ public class TGeogPointTest {
         if (base instanceof TsTzSet) {
             return TPoint.fromBaseTstzset(p, (TsTzSet) base);
         } else if (base instanceof TsTzSpan) {
-            return TPoint.fromBaseTstzspan(p, (TsTzSpan) base, interpolation.getValue());
+            return TPoint.fromBaseTstzspan(p, (TsTzSpan) base, GeneratedFunctions.interptype_name(interpolation.getValue()));
         } else if (base instanceof TsTzSpanSet) {
-            return TPoint.fromBaseTstzspanset(p, (TsTzSpanSet) base, interpolation.getValue());
+            return TPoint.fromBaseTstzspanset(p, (TsTzSpanSet) base, GeneratedFunctions.interptype_name(interpolation.getValue()));
         }
         throw new UnsupportedOperationException("Operation not supported with type " + base.getClass());
     }
@@ -1019,7 +1019,7 @@ public class TGeogPointTest {
     @MethodSource("to_sequence")
     void testToSequence(Temporal source, interpType interpolation, TGeogPointSeq tgeog) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeogPointSeq tmp = (TGeogPointSeq) source.asTsequence(interpolation.getValue());
+        TGeogPointSeq tmp = (TGeogPointSeq) source.asTsequence(GeneratedFunctions.interptype_name(interpolation.getValue()));
         assertTrue(tmp instanceof TGeogPointSeq);
         assertEquals(tmp.toString(),tgeog.toString());
     }
@@ -1029,7 +1029,7 @@ public class TGeogPointTest {
     @MethodSource("to_sequenceset")
     void testToSequenceSet(Temporal source, interpType interpolation, TGeogPointSeqSet tgeog) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeogPointSeqSet tmp = (TGeogPointSeqSet) source.asTsequenceset(interpolation.getValue());
+        TGeogPointSeqSet tmp = (TGeogPointSeqSet) source.asTsequenceset(GeneratedFunctions.interptype_name(interpolation.getValue()));
         assertTrue(tmp instanceof TGeogPointSeqSet);
         assertEquals(tmp.toString(),tgeog.toString());
     }
@@ -1040,15 +1040,15 @@ public class TGeogPointTest {
     void testSetInterp(Temporal source, String type, interpType interpolation, TGeogPointSeq tgeog) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeogPointInst"){
-            TGeogPointSeq tmp = (TGeogPointSeq) source.setInterp(interpolation.getValue());
+            TGeogPointSeq tmp = (TGeogPointSeq) source.setInterp(GeneratedFunctions.interptype_name(interpolation.getValue()));
             assertTrue(tmp instanceof TGeogPointSeq);
             assertEquals(tmp.toString(),tgeog.toString());
         } else if (type == "TGeogPointSeq") {
-            TGeogPointSeq tmp = (TGeogPointSeq) source.setInterp(interpolation.getValue());
+            TGeogPointSeq tmp = (TGeogPointSeq) source.setInterp(GeneratedFunctions.interptype_name(interpolation.getValue()));
             assertTrue(tmp instanceof TGeogPointSeq);
             assertEquals(tmp.toString(),tgeog.toString());
         } else if (type == "TGeogPointSeqSet"){
-            TGeogPointSeq tmp = (TGeogPointSeq) source.setInterp(interpolation.getValue());
+            TGeogPointSeq tmp = (TGeogPointSeq) source.setInterp(GeneratedFunctions.interptype_name(interpolation.getValue()));
             assertTrue(tmp instanceof TGeogPointSeq);
             assertEquals(tmp.toString(),tgeog.toString());
         }

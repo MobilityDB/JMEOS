@@ -169,6 +169,9 @@ public class ObjectClassGenerator {
         }
         for (JsonNode e : root.path("enums")) {
             enumNames.add(e.path("name").asText());
+            if (e.path("text").isObject()) {
+                enumText.put(e.path("name").asText(), e.path("text"));
+            }
         }
         build();
         checkBindingScope();
@@ -547,6 +550,13 @@ public class ObjectClassGenerator {
     /** The enums of the catalog, which the wrappers take and answer as an {@code int}. */
     private final Set<String> enumNames = new HashSet<>();
 
+    /**
+     * The two functions reading and writing the values of an enum as text ({@code enums[].text}), as
+     * MEOS.NET's {@code enum_text}: a member takes and answers such a value as SQL writes it
+     * ({@code "linear"}), through MEOS's own functions, so the binding names no value of its own.
+     */
+    private final Map<String, JsonNode> enumText = new HashMap<>();
+
     /** The parameters, the call and the statements before it of one member, as #member builds them. */
     private record Call(List<Arg> args, List<String> call, String prelude, List<String> kept,
                         List<String> released) {
@@ -910,6 +920,9 @@ public class ObjectClassGenerator {
                 a = new Arg(vc, name, name + ".value()");
             } else if (held != null) {
                 a = new Arg(held, name, name + ".getInner()");
+            } else if (enumText.containsKey(pC)) {
+                a = new Arg("String", name, "GeneratedFunctions."
+                        + enumText.get(pC).path("fromString").asText() + "(" + name + ")");
             } else if (enumNames.contains(pC) || pC.equals("DateADT")) {
                 a = new Arg("int", name, name);
             } else {
@@ -1790,6 +1803,10 @@ public class ObjectClassGenerator {
                     + (f.path("ownership").asText().equals("caller")
                             ? "        functions.GeneratedFunctions.release(_r);\n" : "")
                     + "        return _out;\n"};
+        }
+        if (enumText.containsKey(retC)) {
+            return new String[] {"String", "        return GeneratedFunctions."
+                    + enumText.get(retC).path("name").asText() + "(" + invoke + ");\n"};
         }
         String java = retC.equals("uint8_t *") && !outParams(f).isEmpty() ? "byte[]"
                 : retC.equals("size_t") ? "long"

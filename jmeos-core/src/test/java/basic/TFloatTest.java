@@ -80,9 +80,9 @@ public class TFloatTest {
         if (base instanceof TsTzSet) {
             return TFloatSeq.fromBaseTstzset(value, (Set) base);
         } else if (base instanceof TsTzSpan) {
-            return TFloatSeq.fromBaseTstzspan(value, (Span) base, interpolation.getValue());
+            return TFloatSeq.fromBaseTstzspan(value, (Span) base, GeneratedFunctions.interptype_name(interpolation.getValue()));
         } else if (base instanceof TsTzSpanSet) {
-            return TFloatSeqSet.fromBaseTstzspanset(value, (SpanSet) base, interpolation.getValue());
+            return TFloatSeqSet.fromBaseTstzspanset(value, (SpanSet) base, GeneratedFunctions.interptype_name(interpolation.getValue()));
         }
         throw new UnsupportedOperationException("Operation not supported with type " + base.getClass());
     }
@@ -788,7 +788,7 @@ public class TFloatTest {
     @MethodSource("tosequence")
     void testTosequence(Temporal source, String type, interpType interp, TFloatSeq expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        Temporal tmp = source.asTsequence(interp.getValue());
+        Temporal tmp = source.asTsequence(GeneratedFunctions.interptype_name(interp.getValue()));
         assertTrue(tmp instanceof TFloatSeq);
         assertEquals(((TFloat) tmp).asText(15),expected.asText(15));
     }
@@ -798,7 +798,7 @@ public class TFloatTest {
     @MethodSource("tosequenceset")
     void testTosequenceset(Temporal source, String type, interpType interp, TFloatSeqSet expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        Temporal tmp = source.asTsequenceset(interp.getValue());
+        Temporal tmp = source.asTsequenceset(GeneratedFunctions.interptype_name(interp.getValue()));
         assertTrue(tmp instanceof TFloatSeqSet);
         assertEquals(interpName(interp), tmp.interp());
         assertEquals(((TFloat) tmp).asText(15),expected.asText(15));
