@@ -708,7 +708,7 @@ public class ObjectClassGenerator {
         JsonNode params = f.path("params");
         Set<String> outs = outParams(f);
         String result = resultOut(f);
-        Map<String, JsonNode> arrays = new HashMap<>();
+        Map<String, JsonNode> arrays = new java.util.LinkedHashMap<>();
         Map<String, String> countOf = new HashMap<>();
         for (JsonNode a : f.path("shape").path("inputArrays")) {
             arrays.put(a.path("param").asText(), a);
@@ -717,7 +717,8 @@ public class ObjectClassGenerator {
                 deferred.add(where + " — array " + a.path("param").asText() + " of no count");
                 return null;
             }
-            // Arrays sharing a count (the values and their nodata flags) have the length of the first.
+            // Arrays sharing a count (the values and their nodata flags) have the length of the first,
+            // as #sameLength checks.
             countOf.putIfAbsent(n, a.path("param").asText());
         }
         Set<String> outputArrays = new HashSet<>();
@@ -784,10 +785,7 @@ public class ObjectClassGenerator {
                 return null;
             }
             if (countOf.containsKey(pname)) {
-                String arr = sanitize(countOf.get(pname));
-                boolean list = !isJavaArray(params, arrays.get(countOf.get(pname)));
-                call.add(list ? "(" + arr + " == null ? 0 : " + arr + ".size())"
-                        : "(" + arr + " == null ? 0 : " + arr + ".length)");
+                call.add(length(params, arrays.get(countOf.get(pname))));
                 continue;
             }
             if (isByteInput(params, i)) {
@@ -940,7 +938,54 @@ public class ObjectClassGenerator {
             args.add(a);
             call.add(a.callExpr());
         }
-        return new Call(args, call, prelude.toString(), kept, released);
+        return new Call(args, call, sameLength(params, args, arrays, nullable) + prelude, kept, released);
+    }
+
+    /** The number of elements of the argument the array {@code a} of the catalog crosses as. */
+    private String length(JsonNode params, JsonNode a) {
+        String arr = sanitize(a.path("param").asText());
+        return "(" + arr + " == null ? 0 : " + arr + (isJavaArray(params, a) ? ".length)" : ".size())");
+    }
+
+    /**
+     * The statements refusing arrays of one count that differ in length: MEOS reads them in step up
+     * to the count, the length of the first, so it reads a shorter one past its end. An array the
+     * catalog marks nullable is compared where it is given, and one that is no argument of the
+     * member is not compared.
+     */
+    private String sameLength(JsonNode params, List<Arg> args, Map<String, JsonNode> arrays, Set<String> nullable) {
+        Set<String> given = new HashSet<>();
+        for (Arg a : args) {
+            given.add(a.name());
+        }
+        Map<String, List<JsonNode>> groups = new java.util.LinkedHashMap<>();
+        for (JsonNode a : arrays.values()) {
+            if (given.contains(sanitize(a.path("param").asText()))) {
+                groups.computeIfAbsent(a.path("lengthFrom").path("name").asText(), k -> new ArrayList<>()).add(a);
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        for (List<JsonNode> group : groups.values()) {
+            if (group.size() < 2) {
+                continue;
+            }
+            List<String> names = new ArrayList<>();
+            List<String> differ = new ArrayList<>();
+            for (JsonNode a : group) {
+                String name = sanitize(a.path("param").asText());
+                if (!names.isEmpty()) {
+                    differ.add((nullable.contains(a.path("param").asText()) ? name + " != null && " : "")
+                            + length(params, a) + " != " + length(params, group.get(0)));
+                }
+                names.add(name);
+            }
+            out.append("        if (").append(String.join("\n                || ", differ)).append(") {\n")
+               .append("            throw new IllegalArgumentException(\"")
+               .append(String.join(", ", names.subList(0, names.size() - 1))).append(" and ")
+               .append(names.get(names.size() - 1))
+               .append(" are read in step, so they hold the same number of elements.\");\n        }\n");
+        }
+        return out.toString();
     }
 
     /**
