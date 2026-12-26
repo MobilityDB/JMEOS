@@ -720,6 +720,19 @@ public class ObjectClassGenerator {
             // Arrays sharing a count (the values and their nodata flags) have the length of the first.
             countOf.putIfAbsent(n, a.path("param").asText());
         }
+        Map<String, JsonNode> grids = inputGrids(f);
+        Map<String, String> gridParts = new HashMap<>();
+        for (Map.Entry<String, JsonNode> g : grids.entrySet()) {
+            String n = "_" + sanitize(g.getKey());
+            gridParts.put(g.getValue().path("rows").asText(), n + "Rows");
+            gridParts.put(g.getValue().path("columns").asText(), n + "Columns");
+            if (g.getValue().has("count")) {
+                gridParts.put(g.getValue().path("count").asText(), n + "Rows * " + n + "Columns");
+            }
+            if (g.getValue().has("nulls")) {
+                gridParts.put(g.getValue().path("nulls").asText(), n + "Nulls");
+            }
+        }
         Set<String> outputArrays = new HashSet<>();
         for (JsonNode a : f.path("shape").path("outputArrays")) {
             outputArrays.add(a.path("param").asText());
@@ -782,6 +795,17 @@ public class ObjectClassGenerator {
                 }
                 deferred.add(where + " — out-parameter " + pname + " of type " + pC);
                 return null;
+            }
+            if (gridParts.containsKey(pname)) {
+                call.add(gridParts.get(pname));
+                continue;
+            }
+            if (grids.containsKey(pname)) {
+                String type = gridType(p);
+                args.add(new Arg(type + "[][]", name, "_" + name));
+                prelude.append(gridPrelude(name, type, grids.get(pname)));
+                call.add("_" + name);
+                continue;
             }
             if (countOf.containsKey(pname)) {
                 String arr = sanitize(countOf.get(pname));
@@ -941,6 +965,80 @@ public class ObjectClassGenerator {
             call.add(a.callExpr());
         }
         return new Call(args, call, prelude.toString(), kept, released);
+    }
+
+    /**
+     * The C arrays f reads as the elements of a two-dimensional array row by row, each with the
+     * layout its signatures state ({@code inputShape}): the parameters of its rows, its columns, its
+     * number of elements and the flags of its NULL elements. An array whose element type no Java
+     * array of objects holds, or that signatures lay out differently, is not among them.
+     */
+    private static Map<String, JsonNode> inputGrids(JsonNode f) {
+        Map<String, JsonNode> grids = new TreeMap<>();
+        Set<String> differing = new HashSet<>();
+        for (JsonNode sig : f.path("sqlSignatures")) {
+            for (JsonNode layout : sig.path("inputShape")) {
+                String values = layout.path("values").asText();
+                if (!layout.has("rows") || !layout.has("columns")) {
+                    continue;
+                }
+                JsonNode known = grids.putIfAbsent(values, layout);
+                if (known != null && !known.equals(layout)) {
+                    differing.add(values);
+                }
+            }
+        }
+        for (JsonNode p : f.path("params")) {
+            if (gridType(p) == null) {
+                differing.add(p.path("name").asText());
+            }
+        }
+        grids.keySet().removeAll(differing);
+        return grids;
+    }
+
+    /** The Java type of an element of the C array p, which {@code null} states absent, or {@code null}. */
+    private static String gridType(JsonNode p) {
+        return switch (cleanType(FunctionsGenerator.slotType(p))) {
+            case "double *" -> "Double";
+            case "bool *" -> "Boolean";
+            default -> null;
+        };
+    }
+
+    /**
+     * The statements writing the two-dimensional array {@code name} as the C array {@code _name} of
+     * its elements row by row, with its numbers of rows and columns, and the flags of its absent
+     * elements where the layout names a C array of them, an absent element else being the value the
+     * layout states ({@code nullElement}). An array of no element is the {@code NULL} a wrapper
+     * passes for one.
+     */
+    private static String gridPrelude(String name, String type, JsonNode layout) {
+        String rows = "_" + name + "Rows";
+        String cols = "_" + name + "Columns";
+        boolean flags = layout.has("nulls");
+        boolean bool = type.equals("Boolean");
+        String absent = flags ? (bool ? "false" : "0") : layout.path("nullElement").asText(null);
+        String value = absent == null ? "java.util.Objects.requireNonNull(_e)" : "(_e == null ? " + absent + " : _e)";
+        String alloc = " = jnr.ffi.Memory.allocateDirect(jnr.ffi.Runtime.getSystemRuntime(), " + rows + " * " + cols;
+        return "        int " + rows + " = " + name + " == null ? 0 : " + name + ".length;\n"
+                + "        int " + cols + " = " + rows + " == 0 ? 0 : " + name + "[0].length;\n"
+                + "        Pointer _" + name + " = null;\n"
+                + (flags ? "        Pointer _" + name + "Nulls = null;\n" : "")
+                + "        if (" + cols + " > 0) {\n"
+                + "            _" + name + alloc + (bool ? "" : " * Double.BYTES") + ");\n"
+                + (flags ? "            _" + name + "Nulls" + alloc + ");\n" : "")
+                + "            for (int _i = 0; _i < " + rows + "; _i++) {\n"
+                + "                if (" + name + "[_i].length != " + cols + ") {\n"
+                + "                    throw new IllegalArgumentException(\"the rows of " + name
+                + " differ in length\");\n                }\n"
+                + "                for (int _j = 0; _j < " + cols + "; _j++) {\n"
+                + "                    " + type + " _e = " + name + "[_i][_j];\n"
+                + "                    long _k = (long) _i * " + cols + " + _j;\n"
+                + "                    _" + name + (bool ? ".putByte(_k, (byte) (" + value + " ? 1 : 0));\n"
+                        : ".putDouble(_k * Double.BYTES, " + value + ");\n")
+                + (flags ? "                    _" + name + "Nulls.putByte(_k, (byte) (_e == null ? 1 : 0));\n" : "")
+                + "                }\n            }\n        }\n";
     }
 
     /**
