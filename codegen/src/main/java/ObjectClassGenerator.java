@@ -1640,6 +1640,7 @@ public class ObjectClassGenerator {
         }
         String box = boxed ? switch (java) {
             case "boolean" -> "Boolean";
+            case "short" -> "Short";
             case "int" -> "Integer";
             case "long" -> "Long";
             case "double" -> "Double";
@@ -2109,6 +2110,7 @@ public class ObjectClassGenerator {
     static String scalarReturn(String retC) {
         return switch (retC) {
             case "bool"                              -> "boolean";
+            case "short", "int16_t"                  -> "short";
             case "int", "int32_t", "uint32_t"        -> "int";
             case "long", "int64_t", "uint64_t"       -> "long";
             case "double"                            -> "double";
@@ -2129,7 +2131,8 @@ public class ObjectClassGenerator {
         String scalar = switch (pC) {
             case "bool"                              -> "boolean";
             case "int8_t", "uint8_t"                 -> "byte";
-            case "int", "int32_t", "uint32_t"        -> "int";
+            case "short", "int16_t"                  -> "short";
+            case "int", "int32_t", "uint32_t", "Oid" -> "int";
             case "long", "int64_t", "uint64_t",
                  "size_t", "uintptr_t"               -> "long";
             case "double"                            -> "double";
