@@ -35,6 +35,9 @@ import java.util.stream.Stream;
 import functions.*;
 import org.junit.jupiter.params.provider.Arguments;
 import types.IntSpan;
+import types.NumberTInt;
+import types.NumberTimeTInt;
+import types.TimeTInt;
 import types.IntSpanSet;
 import types.MeosObject;
 import types.Set;
@@ -894,28 +897,34 @@ public class TIntTest {
     @org.junit.jupiter.api.Test
     void testValueSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        java.util.List<Temporal> fragments = ((TInt) TInt.fromText("[1@2019-09-01, 5@2019-09-02]"))
+        java.util.List<NumberTInt> fragments = ((TInt) TInt.fromText("[1@2019-09-01, 5@2019-09-02]"))
             .valueSplit(2, 0, true);
         assertEquals(2, fragments.size());
-        assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)}", fragments.get(0).toString());
-        assertEquals("{[5@2019-09-02 00:00:00+00]}", fragments.get(1).toString());
+        assertEquals(0, fragments.get(0).number());
+        assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)}", fragments.get(0).tnumber().toString());
+        assertEquals(4, fragments.get(1).number());
+        assertEquals("{[5@2019-09-02 00:00:00+00]}", fragments.get(1).tnumber().toString());
     }
 
     @org.junit.jupiter.api.Test
     void testTimeSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        Temporal source = TInt.fromText("[1@2019-09-01, 5@2019-09-03]");
+        TInt source = (TInt) TInt.fromText("[1@2019-09-01, 5@2019-09-03]");
         OffsetDateTime start = source.startTimestamptz();
         java.time.Duration nth = java.time.Duration.between(start, source.endTimestamptz()).dividedBy(2);
-        for (java.util.List<Temporal> fragments : java.util.List.of(
+        for (java.util.List<TimeTInt> fragments : java.util.List.of(
                 source.timeSplit(java.time.Duration.ofDays(1), OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC), true),
                 source.timeSplit(nth, start, true))) {
             // The upper border lies on a bucket boundary and, the border included, holds its
-            // own fragment, so the fragments cover the whole value.
+            // own fragment, so the fragments cover the whole value; each row states its bin.
             assertEquals(3, fragments.size());
-            assertEquals("[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)", fragments.get(0).toString());
-            assertEquals("[1@2019-09-02 00:00:00+00, 1@2019-09-03 00:00:00+00)", fragments.get(1).toString());
-            assertEquals("[5@2019-09-03 00:00:00+00]", fragments.get(2).toString());
+            for (int i = 0; i < 3; i++) {
+                assertEquals(OffsetDateTime.of(2019, 9, 1 + i, 0, 0, 0, 0, ZoneOffset.UTC),
+                    fragments.get(i).time().withOffsetSameInstant(ZoneOffset.UTC));
+            }
+            assertEquals("[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)", fragments.get(0).temp().toString());
+            assertEquals("[1@2019-09-02 00:00:00+00, 1@2019-09-03 00:00:00+00)", fragments.get(1).temp().toString());
+            assertEquals("[5@2019-09-03 00:00:00+00]", fragments.get(2).temp().toString());
         }
     }
 
@@ -926,19 +935,24 @@ public class TIntTest {
         java.time.Duration day = java.time.Duration.ofDays(1);
         for (OffsetDateTime start : java.util.List.of(OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC),
                 OffsetDateTime.of(2000, 1, 3, 0, 0, 0, 0, ZoneOffset.UTC))) {
-            java.util.List<Temporal> fragments = source.valueTimeSplit(2, day, 0, start, true);
+            java.util.List<NumberTimeTInt> fragments = source.valueTimeSplit(2, day, 0, start, true);
             assertEquals(3, fragments.size());
-            assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)}", fragments.get(0).toString());
-            assertEquals("{[1@2019-09-02 00:00:00+00, 1@2019-09-03 00:00:00+00)}", fragments.get(1).toString());
-            assertEquals("{[5@2019-09-03 00:00:00+00]}", fragments.get(2).toString());
+            assertEquals(java.util.List.of(0, 0, 4), fragments.stream().map(NumberTimeTInt::number).toList());
+            assertEquals(OffsetDateTime.of(2019, 9, 2, 0, 0, 0, 0, ZoneOffset.UTC),
+                fragments.get(1).time().withOffsetSameInstant(ZoneOffset.UTC));
+            assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-02 00:00:00+00)}", fragments.get(0).tnumber().toString());
+            assertEquals("{[1@2019-09-02 00:00:00+00, 1@2019-09-03 00:00:00+00)}", fragments.get(1).tnumber().toString());
+            assertEquals("{[5@2019-09-03 00:00:00+00]}", fragments.get(2).tnumber().toString());
         }
-        java.util.List<Temporal> fragments = source.valueTimeSplit(2, day, 0,
+        java.util.List<NumberTimeTInt> fragments = source.valueTimeSplit(2, day, 0,
             OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), true);
         assertEquals(4, fragments.size());
-        assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-01 12:00:00+00)}", fragments.get(0).toString());
-        assertEquals("{[1@2019-09-01 12:00:00+00, 1@2019-09-02 12:00:00+00)}", fragments.get(1).toString());
-        assertEquals("{[1@2019-09-02 12:00:00+00, 1@2019-09-03 00:00:00+00)}", fragments.get(2).toString());
-        assertEquals("{[5@2019-09-03 00:00:00+00]}", fragments.get(3).toString());
+        assertEquals(OffsetDateTime.of(2019, 8, 31, 12, 0, 0, 0, ZoneOffset.UTC),
+            fragments.get(0).time().withOffsetSameInstant(ZoneOffset.UTC));
+        assertEquals("{[1@2019-09-01 00:00:00+00, 1@2019-09-01 12:00:00+00)}", fragments.get(0).tnumber().toString());
+        assertEquals("{[1@2019-09-01 12:00:00+00, 1@2019-09-02 12:00:00+00)}", fragments.get(1).tnumber().toString());
+        assertEquals("{[1@2019-09-02 12:00:00+00, 1@2019-09-03 00:00:00+00)}", fragments.get(2).tnumber().toString());
+        assertEquals("{[5@2019-09-03 00:00:00+00]}", fragments.get(3).tnumber().toString());
     }
 
     @org.junit.jupiter.api.Test

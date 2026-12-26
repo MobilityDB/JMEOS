@@ -36,9 +36,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.params.provider.Arguments;
 import org.locationtech.jts.io.ParseException;
 import functions.*;
-import types.TGeo;
 import java.time.OffsetDateTime;
 import types.TGeomPoint;
+import types.PointTPoint;
+import types.PointTimeTPoint;
 import types.TGeomPointInst;
 import types.TGeomPointSeq;
 import types.TGeomPointSeqSet;
@@ -1111,42 +1112,47 @@ public class TGeomPointTest {
     @org.junit.jupiter.api.Test
     void testSpaceSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeo source = (TGeo) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
-        java.util.List<Temporal> fragments = source.spaceSplit(2, 2, 2, Geometry.in("Point (0 0 0)", -1),
+        TGeomPoint source = (TGeomPoint) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
+        java.util.List<PointTPoint> fragments = source.spaceSplit(2, 2, 2, Geometry.in("Point (0 0 0)", -1),
             false, false);
         assertEquals(2, fragments.size());
+        assertEquals("POINT(0 0)", fragments.get(0).point().asText(15));
         assertEquals("{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 1)@2019-09-02 00:00:00+00)}",
-            fragments.get(0).toString());
+            fragments.get(0).tpoint().toString());
+        assertEquals("POINT(2 0)", fragments.get(1).point().asText(15));
         assertEquals("{[POINT(2 1)@2019-09-02 00:00:00+00, POINT(3 1)@2019-09-03 00:00:00+00]}",
-            fragments.get(1).toString());
+            fragments.get(1).tpoint().toString());
     }
 
     @org.junit.jupiter.api.Test
     void testSpaceTimeSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeo source = (TGeo) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
-        java.util.List<Temporal> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
+        TGeomPoint source = (TGeomPoint) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
+        java.util.List<PointTimeTPoint> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
             Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC), false, false);
         assertEquals(2, fragments.size());
+        assertEquals("POINT(0 0)", fragments.get(1).point().asText(15));
+        assertEquals(OffsetDateTime.of(2019, 9, 2, 0, 0, 0, 0, ZoneOffset.UTC),
+            fragments.get(1).time().withOffsetSameInstant(ZoneOffset.UTC));
         assertEquals("{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(2 1)@2019-09-02 00:00:00+00)}",
-            fragments.get(0).toString());
+            fragments.get(0).tpoint().toString());
         assertEquals("{[POINT(2 1)@2019-09-02 00:00:00+00, POINT(3 1)@2019-09-03 00:00:00+00)}",
-            fragments.get(1).toString());
+            fragments.get(1).tpoint().toString());
     }
 
     @org.junit.jupiter.api.Test
     void testSpaceTimeSplitTimeOrigin() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        TGeo source = (TGeo) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
-        java.util.List<Temporal> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
+        TGeomPoint source = (TGeomPoint) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
+        java.util.List<PointTimeTPoint> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
             Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), false, false);
         assertEquals(3, fragments.size());
         assertEquals("{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(1.5 1)@2019-09-01 12:00:00+00)}",
-            fragments.get(0).toString());
+            fragments.get(0).tpoint().toString());
         assertEquals("{[POINT(1.5 1)@2019-09-01 12:00:00+00, POINT(2.5 1)@2019-09-02 12:00:00+00)}",
-            fragments.get(1).toString());
+            fragments.get(1).tpoint().toString());
         assertEquals("{[POINT(2.5 1)@2019-09-02 12:00:00+00, POINT(3 1)@2019-09-03 00:00:00+00]}",
-            fragments.get(2).toString());
+            fragments.get(2).tpoint().toString());
         assertEquals(2, source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
             Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2000, 1, 3, 0, 0, 0, 0, ZoneOffset.UTC),
             false, false).size());

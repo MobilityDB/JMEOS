@@ -55,12 +55,19 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
 4. **A binding generates from the catalog of the MEOS it builds against.** The catalog and libmeos
    come from one MobilityDB commit, and `jmeos-core`'s suite runs against that libmeos.
 5. **A binding's object layer is generated from the catalog's object model.** `ObjectClassGenerator`
-   writes every file of the package `types` at `generate-sources`, 154 over the catalog of MobilityDB
-   `d82c128b16`: every class, method, name and default string comes from `objectModel`, and no
+   writes every file of the package `types` at `generate-sources`, 221 over the catalog of MobilityDB
+   `4c989f2212`: every class, method, name and default string comes from `objectModel`, and no
    hand-written class stands beside them. A member takes each operand as the class of its C type;
    members the classes of their C types give one Java signature take instead the classes their SQL
    signatures state (`sqlSignatures`), so each MEOS function is an overload the compiler tells apart
-   (`tIntersects(TCBuffer)` and `tIntersects(TRGeometry)` of `Geometry`).
+   (`tIntersects(TCBuffer)` and `tIntersects(TRGeometry)` of `Geometry`). A member whose SQL
+   signatures state the columns of their rows (`sqlSignatures[].columns`) answers a list of records,
+   one a row, or the record of its one row when the signature is not `retSet`: the record is a Java
+   `record` named as the row's SQL type (`int_tstzspanset` is `IntTsTzSpanSet`), else as the SQL
+   function when that type is `record` (`jsonbEach` is `JsonbEach`), and its fields are the columns,
+   in their order, each of the class of its SQL type. A member whose signatures over a class name
+   several records (`timeSplit` of `Temporal`) is a member of each class below it instead, answering
+   the record its own signatures name (`List<TimeTInt>` of `TInt`).
 
 ## What is written by hand
 
