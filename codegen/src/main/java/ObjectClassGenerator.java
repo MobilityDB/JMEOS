@@ -121,6 +121,8 @@ public class ObjectClassGenerator {
     private final List<String> deferred = new ArrayList<>();
     /** The records the members answering rows answer, by name: the Java type and name of each field. */
     private final Map<String, List<String[]>> rowRecords = new TreeMap<>();
+    /** The structs of the catalog a member takes or answers as a record of their fields. */
+    private final Set<String> valueStructs = new TreeSet<>();
     /** The SQL type each record is the row of, or the SQL function answering it. */
     private final Map<String, String> rowOf = new HashMap<>();
     /** The members a class hands to the classes below it, whose rows it cannot name alone. */
@@ -860,6 +862,19 @@ public class ObjectClassGenerator {
                            .append(", _bytes, 0, ").append(stride).append(");\n            }\n        }\n");
                     call.add(buf);
                     continue;
+                } else if (valueStruct(elem + " *", generated) != null) {
+                    // The elements one after another, and the texts they name, which the call reads
+                    String rec = valueStruct(elem + " *", generated);
+                    valueStructs.add(rec);
+                    args.add(new Arg("java.util.List<" + rec + ">", name, buf));
+                    prelude.append("        java.util.List<Pointer> ").append(buf)
+                           .append("Texts = new java.util.ArrayList<>();\n")
+                           .append("        Pointer ").append(buf).append(" = ").append(name)
+                           .append(" == null ? null : ").append(rec).append(".block(").append(name).append(", ")
+                           .append(buf).append("Texts);\n");
+                    kept.add(buf + "Texts");
+                    call.add(buf);
+                    continue;
                 } else if (elem.equals("bool")) {
                     // A C bool is one byte.
                     args.add(new Arg("boolean[]", name, buf));
@@ -902,6 +917,21 @@ public class ObjectClassGenerator {
                 if (a != null && a.javaType().equals("Temporal")) {
                     a = null;
                 }
+            }
+            String rec = a != null || !p.path("cType").asText().startsWith("const ") ? null
+                    : valueStruct(pC, generated);
+            if (rec != null) {
+                // One value MEOS reads is a block of one element
+                valueStructs.add(rec);
+                args.add(new Arg(rec, name, "_" + name));
+                prelude.append("        java.util.List<Pointer> _").append(name)
+                       .append("Texts = new java.util.ArrayList<>();\n")
+                       .append("        Pointer _").append(name).append(" = ").append(name).append(" == null ? null : ")
+                       .append(rec).append(".block(java.util.List.of(").append(name).append("), _").append(name)
+                       .append("Texts);\n");
+                kept.add("_" + name + "Texts");
+                call.add("_" + name);
+                continue;
             }
             if (a == null) {
                 deferred.add(where + " — argument " + name + " of type " + pC);
@@ -1543,6 +1573,122 @@ public class ObjectClassGenerator {
         return true;
     }
 
+    /**
+     * The struct a pointer {@code c} is to, when a record of its fields carries its value: the catalog
+     * states its layout, no class holds it, and each of its fields is a scalar or a text; else
+     * {@code null}. It is what MEOS.NET's {@code tools/objectgen.py} (value_struct) answers.
+     */
+    private String valueStruct(String c, Set<String> generated) {
+        String t = pointee(cleanType(c));
+        if (t == null || heldClass(t + " *", generated) != null || marshalArg(t + " *", "_e", "") != null) {
+            return null;
+        }
+        for (JsonNode s : root.path("structs")) {
+            if (s.path("name").asText().equals(t)) {
+                boolean carried = !s.path("fields").isEmpty() && s.path("sizeBytes").asInt() > 0;
+                for (JsonNode fd : s.path("fields")) {
+                    carried &= structField(fd) != null;
+                }
+                return carried ? t : null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The Java type of a field of a struct, the expression reading it from the pointer {@code _p} and
+     * the statement writing it at {@code _at} of the block {@code _b}, or {@code null}.
+     */
+    private static String[] structField(JsonNode fd) {
+        String n = fieldName(fd.path("name").asText());
+        int at = fd.path("offset_bits").asInt() / 8;
+        String to = "(_at + " + at + ", ";
+        return switch (cleanType(fd.path("canonical").asText())) {
+            case "bool" -> new String[] {"boolean", "_p.getByte(" + at + ") != 0",
+                    "_b.putByte" + to + "(byte) (_e." + n + "() ? 1 : 0));"};
+            // An unsigned 16-bit integer is the int that holds each of its values
+            case "uint16_t" -> new String[] {"int", "_p.getShort(" + at + ") & 0xFFFF",
+                    "_b.putShort" + to + "(short) _e." + n + "());"};
+            case "int", "int32_t", "uint32_t" -> new String[] {"int", "_p.getInt(" + at + ")",
+                    "_b.putInt" + to + "_e." + n + "());"};
+            case "int64_t", "uint64_t" -> new String[] {"long", "_p.getLong(" + at + ")",
+                    "_b.putLong" + to + "_e." + n + "());"};
+            case "double" -> new String[] {"double", "_p.getDouble(" + at + ")",
+                    "_b.putDouble" + to + "_e." + n + "());"};
+            case "char *" -> new String[] {"String", "text(_p.getPointer(" + at + "))",
+                    "_b.putPointer" + to + "text(_e." + n + "(), _texts));"};
+            default -> null;
+        };
+    }
+
+    /**
+     * The source of the record of a struct: one field a field of the struct, read from and written to
+     * its bytes at the offsets the catalog states. A text the catalog does not mark nullable is
+     * required, since MEOS reads it.
+     */
+    private String structSource(String name) {
+        JsonNode s = structOf(root, name);
+        List<String> parts = new ArrayList<>();
+        List<String> reads = new ArrayList<>();
+        StringBuilder writes = new StringBuilder();
+        StringBuilder required = new StringBuilder();
+        boolean texts = false;
+        for (JsonNode fd : s.path("fields")) {
+            String[] sf = structField(fd);
+            String n = fieldName(fd.path("name").asText());
+            parts.add(sf[0] + " " + n);
+            reads.add(sf[1]);
+            writes.append("            ").append(sf[2]).append('\n');
+            if (sf[0].equals("String")) {
+                texts = true;
+                if (!fd.path("nullable").asBoolean(false)) {
+                    required.append("        java.util.Objects.requireNonNull(").append(n).append(", \"").append(n)
+                            .append("\");\n");
+                }
+            }
+        }
+        int size = s.path("sizeBytes").asInt();
+        StringBuilder sb = new StringBuilder(header());
+        sb.append("/**\n * A value of the MEOS struct {@code ").append(name)
+          .append("}: one field a field of the struct, in their order.\n */\npublic record ").append(name).append('(')
+          .append(String.join(", ", parts)).append(") {\n");
+        if (required.length() > 0) {
+            sb.append("\n    public ").append(name).append(" {\n").append(required).append("    }\n");
+        }
+        sb.append("\n    /** The value at the address given, its bytes copied out. */\n    static ").append(name)
+          .append(" read(Pointer _p) {\n        return new ").append(name).append("(")
+          .append(String.join(",\n                ", reads)).append(");\n    }\n")
+          .append("\n    /** The values one after another; the texts they name are added to {@code _texts}. */\n")
+          .append("    static Pointer block(java.util.List<").append(name).append("> _values, ")
+          .append("java.util.List<Pointer> _texts) {\n")
+          .append("        Pointer _b = jnr.ffi.Memory.allocateDirect(jnr.ffi.Runtime.getSystemRuntime(), ")
+          .append("Math.max(1, _values.size()) * ").append(size).append(", true);\n")
+          .append("        long _at = 0;\n        for (").append(name).append(" _e : _values) {\n").append(writes)
+          .append("            _at += ").append(size).append(";\n        }\n        return _b;\n    }\n");
+        if (texts) {
+            sb.append("""
+
+                        private static String text(Pointer _t) {
+                            return _t == null ? null
+                                    : _t.getString(0, Integer.MAX_VALUE, java.nio.charset.StandardCharsets.UTF_8);
+                        }
+
+                        private static Pointer text(String _s, java.util.List<Pointer> _texts) {
+                            if (_s == null) {
+                                return null;
+                            }
+                            byte[] _u = _s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            Pointer _t = jnr.ffi.Memory.allocateDirect(jnr.ffi.Runtime.getSystemRuntime(),
+                                    _u.length + 1, true);
+                            _t.put(0, _u, 0, _u.length);
+                            _texts.add(_t);
+                            return _t;
+                        }
+                    """);
+        }
+        return sb.append("}\n").toString();
+    }
+
     /** The source of the record of a row: one field a column, as the catalog states them. */
     private String recordSource(String rec) {
         StringBuilder sb = new StringBuilder(header());
@@ -1634,6 +1780,16 @@ public class ObjectClassGenerator {
         }
         if (retC.equals("DateADT")) {
             return new String[] {boxed ? "Integer" : "int", "        return " + invoke + ";\n"};
+        }
+        String rec = valueStruct(retC, generated);
+        if (rec != null) {
+            valueStructs.add(rec);
+            return new String[] {rec, "        Pointer _r = " + invoke + ";\n"
+                    + "        if (_r == null) {\n            return null;\n        }\n"
+                    + "        " + rec + " _out = " + rec + ".read(_r);\n"
+                    + (f.path("ownership").asText().equals("caller")
+                            ? "        functions.GeneratedFunctions.release(_r);\n" : "")
+                    + "        return _out;\n"};
         }
         String java = retC.equals("uint8_t *") && !outParams(f).isEmpty() ? "byte[]"
                 : retC.equals("size_t") ? "long"
@@ -1989,7 +2145,14 @@ public class ObjectClassGenerator {
         for (String rec : rowRecords.keySet()) {
             Files.writeString(outDir.resolve(rec + ".java"), recordSource(rec));
         }
-        System.out.println("ObjectClassGenerator: " + generated.size() + " classes, " + rowRecords.size()
+        for (String rec : valueStructs) {
+            if (generated.contains(rec) || rowRecords.containsKey(rec)) {
+                throw new IllegalStateException("the struct " + rec + " has the name of a class or of a row");
+            }
+            Files.writeString(outDir.resolve(rec + ".java"), structSource(rec));
+        }
+        System.out.println("ObjectClassGenerator: " + generated.size() + " classes, "
+                + (rowRecords.size() + valueStructs.size())
                 + " records, " + methodCount + " methods, " + deferred.size() + " deferred");
         for (String d : deferred) {
             System.out.println("  deferred: " + d);
