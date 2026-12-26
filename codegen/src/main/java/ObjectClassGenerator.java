@@ -753,10 +753,14 @@ public class ObjectClassGenerator {
                 call.add("_count");
                 continue;
             }
-            if (outs.contains(pname)) {
-                if (isSizeOut(params, pname) || pname.equals(result)) {
-                    continue;
-                }
+            if (outs.contains(pname) && (isSizeOut(params, pname) || pname.equals(result))) {
+                continue;
+            }
+            // A pointer to a value of a class is the value itself, which the caller hands over for
+            // the call to fill, as MEOS.NET takes it: rtree_search_stbox writes what it finds into the
+            // MeosArray it is given, so one array serves the searches of a loop. It is an argument
+            // as any other.
+            if (outs.contains(pname) && (pC.endsWith("**") || heldClass(pC, generated) == null)) {
                 // An output array beside the answered one (the bins of a split) is not answered.
                 // An array of scalars goes to a slot whose array is freed after the call, whether
                 // or not the catalog marks it nullable: tint_value_split tags its bins @nullable
