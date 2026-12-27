@@ -25,35 +25,31 @@
 
 package types;
 
-import functions.GeneratedFunctions;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A search and a join of the in-memory trees write the identifiers they find into the MeosArray the
  * caller hands over and answer how many entries or pairs those are. Each call replaces what the
- * array held, so one array serves the searches of a loop.
+ * array held, so one array serves the searches of a loop. A cursor answers the entries of its tree
+ * one by one, the nearest first, each an IndexNeighbor, and {@code null} once there is none left.
  */
 public class IndexSearchTest {
 
     private static final STBox NEAR = STBox.fromText("STBOX X((1,1),(2,2))");
     private static final STBox FAR = STBox.fromText("STBOX X((9,9),(10,10))");
 
-    /** The array of identifiers MEOS makes for the searches of its trees. */
-    private static MeosArray result() {
-        return new MeosArray(GeneratedFunctions.index_result_create());
-    }
-
     private static Set<Long> ids(MeosArray found) {
         Set<Long> ids = new TreeSet<>();
         for (int i = 0; i < found.count(); i++) {
-            ids.add(GeneratedFunctions.index_result_id(found.getInner(), i).getLong(0));
+            ids.add(found.id(i));
         }
         return ids;
     }
@@ -63,7 +59,7 @@ public class IndexSearchTest {
         RTree tree = RTree.createStbox();
         assertTrue(tree.insertStbox(NEAR, 1));
         assertTrue(tree.insertStbox(FAR, 2));
-        MeosArray found = result();
+        MeosArray found = MeosArray.createIndexResult();
         assertEquals(1, tree.searchStbox("overlaps", NEAR, found));
         assertEquals(Set.of(1L), ids(found));
         assertEquals(1, tree.searchStbox("overlaps", FAR, found));
@@ -77,7 +73,7 @@ public class IndexSearchTest {
         SPTree tree = SPTree.createStbox("quadtree");
         assertTrue(tree.insertStbox(NEAR, 1));
         assertTrue(tree.insertStbox(FAR, 2));
-        MeosArray found = result();
+        MeosArray found = MeosArray.createIndexResult();
         STBox all = STBox.fromText("STBOX X((0,0),(20,20))");
         assertEquals(2, tree.searchStbox("overlaps", all, found));
         assertEquals(Set.of(1L, 2L), ids(found));
@@ -92,7 +88,7 @@ public class IndexSearchTest {
         assertTrue(one.insertStbox(NEAR, 1));
         assertTrue(one.insertStbox(FAR, 2));
         assertTrue(two.insertStbox(FAR, 3));
-        MeosArray found = result();
+        MeosArray found = MeosArray.createIndexResult();
         assertEquals(1, one.join(two, "overlaps", found));
         assertEquals(Set.of(2L, 3L), ids(found));
         found.destroy();
@@ -101,9 +97,39 @@ public class IndexSearchTest {
     }
 
     @Test
+    void aWalkOfAnRTreeAnswersEachNeighborWithItsDistance() {
+        RTree tree = RTree.createStbox();
+        assertTrue(tree.insertStbox(FAR, 2));
+        assertTrue(tree.insertStbox(NEAR, 1));
+        RTreeNNCursor walk = RTreeNNCursor.openStbox(tree, STBox.fromText("STBOX X((1,1),(1,1))"));
+        assertEquals(new IndexNeighbor(1, 0), walk.next());
+        IndexNeighbor last = walk.next();
+        assertEquals(2, last.id());
+        assertEquals(Math.hypot(8, 8), last.distance(), 1e-12);
+        assertNull(walk.next());
+        walk.close();
+        tree.free();
+    }
+
+    @Test
+    void aWalkOfAnSPTreeAnswersEachNeighborWithItsDistance() {
+        SPTree tree = SPTree.createStbox("quadtree");
+        assertTrue(tree.insertStbox(FAR, 2));
+        assertTrue(tree.insertStbox(NEAR, 1));
+        SPNNCursor walk = SPNNCursor.openStbox(tree, STBox.fromText("STBOX X((1,1),(1,1))"));
+        assertEquals(new IndexNeighbor(1, 0), walk.next());
+        IndexNeighbor last = walk.next();
+        assertEquals(2, last.id());
+        assertEquals(Math.hypot(8, 8), last.distance(), 1e-12);
+        assertNull(walk.next());
+        walk.close();
+        tree.free();
+    }
+
+    @Test
     void anOperatorMEOSDoesNotKnowIsRefused() {
         RTree tree = RTree.createStbox();
-        MeosArray found = result();
+        MeosArray found = MeosArray.createIndexResult();
         assertThrows(RuntimeException.class, () -> tree.searchStbox("beside", NEAR, found));
         found.destroy();
         tree.free();

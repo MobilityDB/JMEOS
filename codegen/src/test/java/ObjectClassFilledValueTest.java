@@ -35,8 +35,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * What ObjectClassGenerator makes of an out-parameter ({@code shape.outParams}) by its type: a
  * pointer to a value of a class ({@code Bag *found}) is the value the caller hands over for the call
  * to fill, an argument of that class beside the answer, while a pointer the call writes a scalar
- * through ({@code double *radius}) is an answer, which defers the member until the object layer
- * states it. The generator runs over a catalog of three functions, as #ObjectClassArrayElementTest
+ * through ({@code double *radius}) is an answer, which defers the member unless the object model
+ * states the record holding it (#ObjectClassRecordTest). The generator runs over a catalog of three functions, as #ObjectClassArrayElementTest
  * runs it, so no jar and no libmeos.
  */
 class ObjectClassFilledValueTest {
