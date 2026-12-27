@@ -55,8 +55,8 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
 4. **A binding generates from the catalog of the MEOS it builds against.** The catalog and libmeos
    come from one MobilityDB commit, and `jmeos-core`'s suite runs against that libmeos.
 5. **A binding's object layer is generated from the catalog's object model.** `ObjectClassGenerator`
-   writes every file of the package `types` at `generate-sources`, 221 over the catalog of MobilityDB
-   `4c989f2212`: every class, method, name and default string comes from `objectModel`, and no
+   writes every file of the package `types` at `generate-sources`, 226 over the catalog of MobilityDB
+   `61d4638b1b`: every class, method, name and default string comes from `objectModel`, and no
    hand-written class stands beside them. A member takes each operand as the class of its C type;
    members the classes of their C types give one Java signature take instead the classes their SQL
    signatures state (`sqlSignatures`), so each MEOS function is an overload the compiler tells apart
@@ -68,6 +68,9 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
    in their order, each of the class of its SQL type. A member whose signatures over a class name
    several records (`timeSplit` of `Temporal`) is a member of each class below it instead, answering
    the record its own signatures name (`List<TimeTInt>` of `TInt`).
+   A member of a function writing several values answers the record the catalog states for it
+   (`objectModel.records`): the `next` of an index cursor an `IndexNeighbor`, `null` at the end of
+   the walk, and `minimumBoundingRadius` of `Geometry` a `BoundingCircle`.
 
 ## What is written by hand
 

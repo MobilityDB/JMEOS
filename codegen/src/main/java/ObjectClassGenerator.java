@@ -66,7 +66,9 @@ import java.util.stream.Stream;
  * family: #member, #aggregates. An array the catalog states a function answers
  * ({@code shape.arrayReturn}) is a {@code java.util.List} of its elements; the rows its SQL signatures
  * state the columns of ({@code sqlSignatures[].columns}) are a list of generated records, one a row,
- * as Spark and Flink answer each set-returning signature as an array of its rows: #rowMember.
+ * as Spark and Flink answer each set-returning signature as an array of its rows: #rowMember. The
+ * values a function answers through several out-parameters are the record the object model states
+ * ({@code objectModel.records}): #recordMember.
  *
  * <p>Usage: {@code ObjectClassGenerator <meos-idl.json> <output dir>}
  */
@@ -1716,6 +1718,67 @@ public class ObjectClassGenerator {
         return new Method(name, f.path("name").asText(), type, receiver < 0, c.args(), c.body(body));
     }
 
+    /**
+     * The member answering the record the object model states for a function of several values
+     * ({@code record}, its fields typed in {@code objectModel.records}), as #rowMember answers the
+     * record of a row: each field the value the call writes through the out-parameter it names, or
+     * the value the function returns. A {@code bool} the function returns beside its fields says
+     * whether there is a record: a nearest-neighbour cursor at its end answers {@code null}.
+     */
+    private Method recordMember(String cls, JsonNode entry, JsonNode f, int receiver, Set<String> generated,
+                                String where) {
+        String rec = entry.path("record").path("name").asText();
+        JsonNode record = root.path("objectModel").path("records").path(rec);
+        JsonNode reads = entry.path("record").path("fields");
+        Set<String> slots = new HashSet<>();
+        for (JsonNode fd : reads) {
+            if (fd.has("param")) {
+                slots.add(fd.path("param").asText());
+            }
+        }
+        rowSlots = slots;
+        Call c;
+        try {
+            c = call(f, List.of(), receiver, isByValue(cls) ? "value" : "getInner()", generated, where,
+                    MissingNode.getInstance());
+        } finally {
+            rowSlots = Set.of();
+        }
+        if (c == null) {
+            return null;
+        }
+        String invoke = "GeneratedFunctions." + f.path("name").asText() + "(" + String.join(", ", c.call()) + ")";
+        String absent = "            return null;\n        }\n";
+        String body = cleanType(FunctionsGenerator.slotType(f.path("returnType"))).equals("bool")
+                ? "        if (!" + invoke + ") {\n" + absent
+                : "        Pointer _r = " + invoke + ";\n        if (_r == null) {\n" + absent;
+        List<String[]> fields = new ArrayList<>();
+        List<String> vars = new ArrayList<>();
+        for (int k = 0; k < reads.size(); k++) {
+            JsonNode fd = reads.get(k);
+            String var = "_c" + k;
+            String type = record.path("fields").path(k).path("canonical").asText();
+            String[] rc;
+            if (fd.has("param")) {
+                rc = rowElement(type, "_" + sanitize(fd.path("param").asText()), "0", var, List.of(), generated);
+            } else {
+                String held = heldClass(type, generated);
+                rc = held == null ? null
+                        : new String[] {held, "        " + held + " " + var + " = " + wrap(held, "_r") + ";\n"};
+            }
+            if (rc == null) {
+                deferred.add(where + " — field " + fd.path("name").asText() + " of " + rec);
+                return null;
+            }
+            fields.add(new String[] {rc[0], fieldName(fd.path("name").asText())});
+            body += rc[1];
+            vars.add(var);
+        }
+        rowRecords.put(rec, fields);
+        return new Method(entry.path("ooName").asText(), f.path("name").asText(), rec, receiver < 0, c.args(),
+                c.body(body + "        return new " + rec + "(" + String.join(", ", vars) + ");\n"));
+    }
+
     /** Whether two records have the same fields, of the same types, in the same order. */
     private static boolean sameFields(List<String[]> a, List<String[]> b) {
         if (a.size() != b.size()) {
@@ -1845,11 +1908,16 @@ public class ObjectClassGenerator {
         return sb.append("}\n").toString();
     }
 
-    /** The source of the record of a row: one field a column, as the catalog states them. */
+    /**
+     * The source of the record of a row, one field a column, or of a record of the object model
+     * ({@code objectModel.records}), as the catalog states them.
+     */
     private String recordSource(String rec) {
         StringBuilder sb = new StringBuilder(header());
-        sb.append("/**\n * A row of {@code ").append(rowOf.get(rec))
-          .append("}: one field a column, in the order of its columns.\n */\npublic record ").append(rec).append('(');
+        JsonNode stated = root.path("objectModel").path("records").path(rec);
+        sb.append("/**\n * ").append(stated.has("doc") ? stated.path("doc").asText()
+                        : "A row of {@code " + rowOf.get(rec) + "}: one field a column, in the order of its columns.")
+          .append("\n */\npublic record ").append(rec).append('(');
         List<String> parts = new ArrayList<>();
         for (String[] fd : rowRecords.get(rec)) {
             parts.add(fd[0] + " " + fd[1]);
@@ -1995,6 +2063,9 @@ public class ObjectClassGenerator {
                 : isSelfOrAncestor(heldClass(FunctionsGenerator.slotType(r), generated), cls));
         if (hasRows(f)) {
             return rowMember(cls, entry, f, own ? at : -1, generated, where);
+        }
+        if (entry.has("record")) {
+            return recordMember(cls, entry, f, own ? at : -1, generated, where);
         }
         JsonNode sigs = exact ? applicableSignatures(f, own ? at : -1, cls, generated) : MissingNode.getInstance();
         Call c = call(f, List.of(), own ? at : -1, isByValue(cls) ? "value" : "getInner()", generated, where, sigs);
