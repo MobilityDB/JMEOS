@@ -77,6 +77,19 @@ public class StructValueTest {
     }
 
     @Test
+    void aDescriptionReachesTheSchemaWhereItIsStated() {
+        assertTrue(PCSchema.registerDims(9104, 0, "none", List.of(
+                new PCDimensionSpec("X", "X coordinate", 1, "int32_t", 0.01, 0, true),
+                new PCDimensionSpec("Y", null, 2, "int32_t", 0.01, 0, true),
+                new PCDimensionSpec("Z", "Z < 9 & up", 3, "int32_t", 0.01, 0, true))));
+        String xml = PCSchema.xml(9104);
+        assertTrue(xml.contains("<pc:description>X coordinate</pc:description>"), xml);
+        assertTrue(xml.contains("<pc:description>Z &lt; 9 &amp; up</pc:description>"), xml);
+        // Y states none
+        assertEquals(3, xml.split("<pc:description>", -1).length, xml);
+    }
+
+    @Test
     void aSchemaIsBuiltFromItsDimensions() {
         PCSchema schema = PCSchema.fromDims(9102, 0, "none", dims());
         assertNotNull(schema);
