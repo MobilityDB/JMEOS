@@ -1445,8 +1445,7 @@ SETRET_SCALAR = {
 
 # A field of a struct element read in an integer column beside those of SETRET_SCALAR: an
 # unsigned 32-bit count, which the wrapper returns as a 32-bit integer (the count of a
-# ValueCount). An array of uint32_t is not read so: geo_cluster_dbscan answers UINT32_MAX for a
-# noise point, which its wrapper turns into NULL.
+# ValueCount).
 SETRET_FIELD = {
     **SETRET_SCALAR,
     ('uint32_t', 'integer'): ('Integer', '{p}.getInt((long) {i} * 4L)'),
@@ -2200,7 +2199,9 @@ def _array_shape_overload(m, f, sig, jsig, bound):
     """The eval of a signature returning a SQL array whose layout its wrapper gives beyond the
     C array (the catalog's arrayShape), or (None, reason), as #_setret_overload builds the eval
     of a set-returning signature: the C array read element by element, NULL where the output
-    array `nulls` is true, and, with `rowLength`, cut into rows of the length the public
+    array `nulls` is true or the element is `nullElement`, the value the C function writes for
+    NULL (UINT32_MAX for a noise point of clusterDBSCAN), and, with `rowLength`, cut into rows
+    of the length the public
     function it names answers for the parameters it names, an array of arrays as PostgreSQL's
     two-dimensional array: dumpValues(raster, integer, boolean) answers a row of values per
     row of the raster, raster_width of it long, NULL for a nodata pixel."""
@@ -2234,6 +2235,12 @@ def _array_shape_overload(m, f, sig, jsig, bound):
     call = [vcall.get(p['name']) or ('_n' if p['name'] == nulls else '_cnt') for p in f['params']]
     ecls = hit[0]
     read = hit[1].format(p='_r', i='_i')
+    marker = shape.get('nullElement')
+    if marker is not None:
+        lit = {'Integer': f'(int) {marker}L', 'Long': f'{marker}L'}.get(ecls)
+        if lit is None:
+            return None, f'arrayShape:nullElement/{ecls}'
+        read = f'({read} == {lit} ? null : {read})'
     if nulls:
         read = f'(_m.getByte((long) _i) != 0 ? null : {read})'
     body = ['Pointer _cnt = MeosSqlRuntime.cell(4);']
