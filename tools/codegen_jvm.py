@@ -965,9 +965,10 @@ class SqlModel:
                 self.enum_parser[rt] = names[0]
 
 
-def _default_literal(sql, lit):
+def _default_literal(sql, lit, m=None):
     """The Java literal for a SQL default, or None when it is not a plain constant: a time
-    literal is the call reading it (#MeosSqlRuntime.timestamptzIn)."""
+    literal is the call reading it (#MeosSqlRuntime.timestamptzIn), and so is, in the surface
+    of the model `m`, a geometry or a geography (#MeosSqlRuntime.valueIn)."""
     if lit is None:
         return None
     v = lit.strip()
@@ -981,6 +982,11 @@ def _default_literal(sql, lit):
                   'interval': 'durationIn'}.get(sql)
         if reader:
             return f'MeosSqlRuntime.{reader}({json.dumps(v)})'
+        # The space origin 'Point(0 0 0)' of the boxes and tiles, read by the input function of its type.
+        reader = {'geometry': 'geom_in', 'geography': 'geog_in'}.get(sql)
+        if reader and m is not None and sql in m.value_class:
+            return (f'MeosSqlRuntime.valueIn(functions.GeneratedFunctions.{reader}({json.dumps(v)}, -1), '
+                    f'{m.pkg}.types.{m.value_class[sql]}::encode)')
     try:
         if sql in ('integer', 'smallint'):
             return str(int(v))
@@ -1573,7 +1579,7 @@ def _signature_overload(m, f, sig, args, ret, jsig, bound, layout):
     return ov, why, False
 
 
-def _default_variants(sargs, sdef, nparams, arity=None):
+def _default_variants(sargs, sdef, nparams, arity=None, m=None):
     """The defaults each shorter call of a signature passes, as #_emit_eval takes them: None
     for the call stating every argument, then the Java literals of the trailing SQL defaults
     a call leaves out, one more each time, while each is a plain constant (#_default_literal).
@@ -1582,7 +1588,7 @@ def _default_variants(sargs, sdef, nparams, arity=None):
     defaults = (list(sdef) + [None] * len(sargs))[:len(sargs)]
     variants = [None]
     for k in range(1, len(sargs) + 1):
-        lits = [_default_literal(sargs[len(sargs) - k + j], defaults[len(sargs) - k + j])
+        lits = [_default_literal(sargs[len(sargs) - k + j], defaults[len(sargs) - k + j], m)
                 for j in range(k)]
         if any(x is None for x in lits):
             break
@@ -2815,6 +2821,16 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
         return date(functions.GeneratedFunctions.date_in(s));
     }
 
+    /** The value MEOS read from a SQL literal, such as the space origin 'Point(0 0 0)', in the
+     * class `encode` writes, the MEOS value freed. */
+    public static <T> T valueIn(Pointer p, java.util.function.Function<Pointer, T> encode) {
+        try {
+            return encode.apply(p);
+        } finally {
+            free(p);
+        }
+    }
+
     /** The interval a SQL literal states, read by the MEOS parser. */
     public static java.time.Duration durationIn(String s) {
         Pointer p = functions.GeneratedFunctions.interval_in(s, -1);
@@ -2954,7 +2970,7 @@ def run_flink_sql(args):
         if ov is None:
             skipped[why.split('/')[0]] += 1
             continue
-        for dv in _default_variants(sargs, sdef, len(ov[0]), arity):
+        for dv in _default_variants(sargs, sdef, len(ov[0]), arity, m):
             shown = ov[0] if dv is None else ov[0][:len(ov[0]) - len(dv)]
             key = tuple(t for t, _ in shown)
             if key in seen[sqlname]:
@@ -4422,7 +4438,7 @@ def run_spark_sql(args):
         if ret is None:
             skipped['spark:ret'] += 1
             continue
-        for dv in _default_variants(sargs, sdef, len(ov[0]), arity):
+        for dv in _default_variants(sargs, sdef, len(ov[0]), arity, m):
             shown = ov[0] if dv is None else ov[0][:len(ov[0]) - len(dv)]
             key = tuple(t for t, _ in shown)
             if key in seen[sqlname]:
