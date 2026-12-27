@@ -35,7 +35,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * The factory the object class generator writes (ObjectClassGenerator#factory) answers a pointer of a
  * root as the class of the MEOS type its header carries, read at the offsets the catalog's struct
  * layout states, and a temporal value of a leaf with classes per subtype as the class of its subtype;
- * a reader of such a class answers through it; a pointer to a template subtype struct is a Temporal.
+ * a reader of such a class answers through it; a pointer to a template subtype struct is a Temporal; a
+ * geometry and a geography are told apart by the geodetic flag of the header they share.
  */
 class ObjectClassFactoryTest {
 
@@ -136,5 +137,30 @@ class ObjectClassFactoryTest {
     void aSubtypeStructIsATemporalOfTheReceiversClass() {
         assertTrue(twidget.contains("public Temporal toSequence() {"), twidget);
         assertTrue(twidget.contains("MeosFactory.wrapTemporal(_r)"), twidget);
+    }
+
+    /** A catalog of the struct of the geometries and the geographies, its flag and their two classes. */
+    private static final String GEO_CATALOG = "{\"functions\": ["
+            + "{\"name\": \"geo_hull\", \"api\": \"public\", \"returnType\": {\"c\": \"GSERIALIZED *\","
+            + " \"canonical\": \"GSERIALIZED *\"}, \"params\": [{\"name\": \"gs\", \"c\": \"const GSERIALIZED *\","
+            + " \"canonical\": \"const GSERIALIZED *\"}], \"shape\": {}}],"
+            + " \"aggregates\": [], \"typeEncodings\": {}, \"enums\": [],"
+            + " \"macros\": [{\"name\": \"LWFLAG_GEODETIC\", \"value\": 16}],"
+            + " \"structs\": [{\"name\": \"GSERIALIZED\", \"fields\": ["
+            + "{\"name\": \"gflags\", \"cType\": \"uint8_t\", \"canonical\": \"uint8_t\", \"offset_bits\": 24}]}],"
+            + " \"objectModel\": {\"lattice\": {}, \"companions\": {\"Value\": {\"nodes\": {"
+            + "\"Geo\": {\"parent\": null}, \"Geometry\": {\"parent\": \"Geo\"},"
+            + " \"Geography\": {\"parent\": \"Geo\", \"traits\": [\"geodetic\"]}}}},"
+            + " \"classes\": {\"Geo\": {\"cType\": \"GSERIALIZED\", \"methods\": ["
+            + "{\"function\": \"geo_hull\", \"ooName\": \"hull\"}]},"
+            + " \"Geometry\": {\"cType\": \"GSERIALIZED\", \"methods\": []},"
+            + " \"Geography\": {\"cType\": \"GSERIALIZED\", \"methods\": []}}}}";
+
+    @Test
+    void aGeometryAndAGeographyAreToldApartByTheFlagTheCatalogStates() throws Exception {
+        String[] written = written(GEO_CATALOG, "MeosFactory.java", "Geo.java");
+        assertTrue(written[0].contains(
+                "return (p.getByte(3) & 16) != 0 ? new Geography(p) : new Geometry(p);"), written[0]);
+        assertTrue(written[1].contains("return _r == null ? null : MeosFactory.wrapGeo(_r);"), written[1]);
     }
 }

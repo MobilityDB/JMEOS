@@ -21,7 +21,8 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
   layer, the package `types`: a class for every class of the object model with the readers and
   writers of its type, its `toString`, and its `objectModel` methods, operators and aggregates under
   their `ooName`, and `types.MeosFactory`, which answers a pointer of a temporal value, a set, a span
-  or a span set as the class of the type its header carries.
+  or a span set as the class of the type its header carries, and a pointer of a `GSERIALIZED` as a
+  `Geometry` or a `Geography` by the geodetic flag of its header (`LWFLAG_GEODETIC` in `gflags`).
 - `tools/codegen_jvm.py` writes the surfaces of the JVM engines, which each engine stages from this
   repository and runs at its own `generate-sources`: the `MeosOps*` facades of MobilityFlink and
   MobilityKafka (`--engine flink`, `--engine kafka`) and the typed SQL surfaces of MobilityFlink and
