@@ -56,6 +56,7 @@ import java.util.stream.Stream;
  * parent extends the generated {@code MeosObject}, which holds the pointer, as MEOS.NET's classes
  * extend its {@code MEOSObject}; a pointer of a temporal value, a set, a span or a span set is
  * answered through the generated {@code MeosFactory} as the class of the type its header carries,
+ * and a pointer of a geometry or a geography as the one its geodetic flag states,
  * as MEOS.NET's {@code MEOSFactory} answers it. A class the catalog marks
  * {@code byValue} (a grid cell) is a record holding the value MEOS passes, its methods handing the
  * value over at each call; a parameter or result of its C type elsewhere is that record.
@@ -1170,6 +1171,16 @@ public class ObjectClassGenerator {
     }
 
     /**
+     * The root whose header carries no MEOS type but the flag of its geodetic class, as MEOS.NET's
+     * {@code GEODETIC_FLAG} names it: the struct, its field and the macro of the flag, all three of the
+     * catalog, as #DISCRIMINATOR names the fields of the other roots.
+     */
+    private static final String GEO = "Geo";
+    private static final String GEO_STRUCT = "GSERIALIZED";
+    private static final String GEO_FIELD = "gflags";
+    private static final String GEO_FLAG = "LWFLAG_GEODETIC";
+
+    /**
      * How a pointer the class holds is answered as a value of the class: through #factory for a root
      * the factory discriminates, so the value is of the class its own type names, else its constructor.
      */
@@ -1187,7 +1198,7 @@ public class ObjectClassGenerator {
      */
     private String readerAnswer(String cls) {
         String c = ctype.get(cls);
-        String rootCls = c != null && TEMPORAL_STRUCTS.contains(c) ? "Temporal" : c;
+        String rootCls = c != null && TEMPORAL_STRUCTS.contains(c) ? "Temporal" : GEO_STRUCT.equals(c) ? GEO : c;
         if (rootCls != null && discriminated.contains(rootCls) && !cls.equals(rootCls)) {
             return "(" + cls + ") MeosFactory.wrap" + rootCls + "(_r)";
         }
@@ -1196,9 +1207,39 @@ public class ObjectClassGenerator {
 
     /**
      * The roots the factory discriminates: those generated whose struct the catalog states with the
-     * field holding the MEOS type, set by #run before any class is written.
+     * field holding the MEOS type, or the geodetic flag (#GEO), set by #run before any class is written.
      */
     private final Set<String> discriminated = new HashSet<>();
+
+    /** The class below {@link #GEO} whose traits state it geodetic, or the one whose traits do not. */
+    private String geoClass(boolean geodetic) {
+        List<String> found = new ArrayList<>();
+        for (JsonNode family : root.path("objectModel").path("companions")) {
+            family.path("nodes").fields().forEachRemaining(e -> {
+                boolean flagged = false;
+                for (JsonNode t : e.getValue().path("traits")) {
+                    flagged |= t.asText().equals("geodetic");
+                }
+                if (GEO.equals(e.getValue().path("parent").asText(null)) && flagged == geodetic) {
+                    found.add(e.getKey());
+                }
+            });
+        }
+        if (found.size() != 1) {
+            throw new IllegalStateException(GEO + " has the " + (geodetic ? "geodetic" : "planar") + " classes " + found);
+        }
+        return found.get(0);
+    }
+
+    /** The value of a macro of the catalog. */
+    private int macroValue(String name) {
+        for (JsonNode m : root.path("macros")) {
+            if (m.path("name").asText().equals(name) && m.path("value").isInt()) {
+                return m.path("value").asInt();
+            }
+        }
+        throw new IllegalStateException("the macro " + name + " has no value in the catalog");
+    }
 
     /** Whether a catalog struct states the field. */
     private boolean hasField(String struct, String field) {
@@ -1247,6 +1288,7 @@ public class ObjectClassGenerator {
      * a pointer of a root is answered as the class the object model gives that type, read at the offset
      * the catalog's layout of the struct puts the field at; a temporal value of a leaf with classes per
      * subtype is refined by its {@code subtype} field. A type no class carries is answered as the root.
+     * A geometry and a geography are one struct, told apart by the geodetic flag of its header (#GEO).
      */
     private String factory(Set<String> generated) {
         StringBuilder sb = new StringBuilder();
@@ -1310,6 +1352,17 @@ public class ObjectClassGenerator {
             }
             sb.append("            default:\n                return new ").append(rootCls).append("(p);\n")
               .append("        }\n    }\n");
+        }
+        if (discriminated.contains(GEO)) {
+            int off = fieldOffset(GEO_STRUCT, GEO_FIELD);
+            sb.append("\n    /** A pointer to a {@code ").append(GEO_STRUCT).append("} as the class its {@code ")
+              .append(GEO_FLAG).append("} flag states, in {@code ").append(GEO_FIELD).append("} at byte ").append(off)
+              .append("; {@code null} for none. */\n")
+              .append("    public static ").append(GEO).append(" wrap").append(GEO).append("(Pointer p) {\n")
+              .append("        if (p == null) {\n            return null;\n        }\n")
+              .append("        return (p.getByte(").append(off).append(") & ").append(macroValue(GEO_FLAG))
+              .append(") != 0 ? new ").append(geoClass(true)).append("(p) : new ").append(geoClass(false))
+              .append("(p);\n    }\n");
         }
         sb.append("}\n");
         return sb.toString();
@@ -2273,6 +2326,9 @@ public class ObjectClassGenerator {
             if (generated.contains(d.getKey()) && hasField(d.getKey(), d.getValue())) {
                 discriminated.add(d.getKey());
             }
+        }
+        if (generated.contains(GEO) && hasField(GEO_STRUCT, GEO_FIELD)) {
+            discriminated.add(GEO);
         }
         Files.writeString(outDir.resolve("MeosObject.java"), base());
         Files.writeString(outDir.resolve("MeosFactory.java"), factory(generated));
