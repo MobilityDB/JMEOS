@@ -1644,6 +1644,11 @@ def _sql_overloads(m, cat, jmeos, layout, skipped, keep):
             # the engine reaches its MEOS function through the portable signatures beside it
             if sig.get('typeSupport'):
                 continue
+            # A step of an aggregate (the signature's aggregateSupport: its transition, combine,
+            # final, serialize or deserialize function) is one no query calls: the engine builds
+            # the aggregate from it
+            if sig.get('aggregateSupport'):
+                continue
             ov, why, isset = _signature_overload(m, f, sig, sargs, sret, jsig, sbound, layout)
             yield sqlname, sargs, sdef, ov, why, isset, None
             # The shorter calls drop the left-out arguments from the order the SQL arguments
@@ -3046,9 +3051,9 @@ def run_flink_sql(args):
 def check_sql_gaps(args, cat, jmeos, keep, m):
     """The ledger of the public SQL functions a typed SQL surface does not reach. A function `keep` admits (a public
     function with its SQL name) the jar exposes, with a signature that is no type support
-    function (#is_type_support), is reached when a class the engine wrote under --out calls it,
-    or when each of its signatures that is no type support function is an overload the engine
-    registers through another function (#_sql_overloads of model `m`): one SQL signature with two
+    function (#is_type_support) and no step of an aggregate (its aggregateSupport), is reached
+    when a class the engine wrote under --out calls it, or when each such signature of it is an
+    overload the engine registers through another function (#_sql_overloads of model `m`): one SQL signature with two
     C functions behind it, of which the surface needs one.
     It is out of the surface by the catalog's own statement when its `network` reasons say it is
     internal, lifecycle or index. Every other function not reached is a gap: --gaps names the
@@ -3068,7 +3073,8 @@ def check_sql_gaps(args, cat, jmeos, keep, m):
         if not keep(f) or nm not in jmeos or nm in reached:
             continue
         sigs = [(n, tuple(a)) for s, (n, a, _, _, _) in
-                zip(f.get('sqlSignatures') or [], m.signatures(f)) if not s.get('typeSupport')]
+                zip(f.get('sqlSignatures') or [], m.signatures(f))
+                if not s.get('typeSupport') and not s.get('aggregateSupport')]
         if not sigs or all(key in registered for key in sigs):
             continue
         why = [r.strip() for r in ((f.get('network') or {}).get('reason') or '').split(';')
