@@ -4130,24 +4130,48 @@ public final class MeosAggregates {{
     }}
 
     /** The state of a partition, written as the bytes of its roles when it leaves the executor,
-     * or the rows it gathers when the aggregate has no combine (MeosAggregate#gathers). */
+     * or the rows it gathers when the aggregate has no combine (MeosAggregate#gathers). Spark
+     * reads the result of one buffer after each row of a window that grows, and never says which
+     * reading is the last, so a buffer whose result is read holds its state as those bytes, which
+     * no one has to release, until a further row or partial state asks for it. */
     public static final class Buffer implements Serializable {{
         final MeosAggregate roles;
-        transient Pointer state;
+        private transient Pointer state;
+        private transient byte[] form;
         final java.util.ArrayList<Object[]> rows = new java.util.ArrayList<>();
 
         Buffer(MeosAggregate roles) {{
             this.roles = roles;
         }}
 
+        /** The state, which the caller takes over. */
+        Pointer take() {{
+            Pointer s = form == null ? state : roles.read(form);
+            state = null;
+            form = null;
+            return s;
+        }}
+
+        /** Hold a state. */
+        void hold(Pointer s) {{
+            state = s;
+        }}
+
+        /** The result over the state, which the buffer goes on holding as its bytes. */
+        Object result() {{
+            Pointer s = take();
+            form = roles.write(s);
+            return roles.finish(s);
+        }}
+
         private void writeObject(ObjectOutputStream out) throws IOException {{
             out.defaultWriteObject();
-            out.writeObject(roles.write(state));
+            out.writeObject(form == null ? roles.write(state) : form);
         }}
 
         private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {{
             in.defaultReadObject();
-            state = roles.read((byte[]) in.readObject());
+            form = (byte[]) in.readObject();
         }}
     }}
 
@@ -4225,7 +4249,7 @@ public final class MeosAggregates {{
             if (r.gathers()) {{
                 b.rows.add(values);
             }} else {{
-                b.state = r.step(b.state, values);
+                b.hold(r.step(b.take(), values));
             }}
             return b;
         }}
@@ -4236,20 +4260,12 @@ public final class MeosAggregates {{
                 b2.rows.clear();
                 return b1;
             }}
-            b1.state = r.combine(b1.state, b2.state);
-            b2.state = null;
+            b1.hold(r.combine(b1.take(), b2.take()));
             return b1;
         }}
 
         @Override public Object finish(Buffer b) {{
-            if (r.gathers()) {{
-                Pointer s = r.fold(b.rows);
-                b.rows.clear();
-                return r.finish(s);
-            }}
-            Pointer s = b.state;
-            b.state = null;
-            return r.finish(s);
+            return r.gathers() ? r.finish(r.fold(b.rows)) : b.result();
         }}
 
         @Override public Encoder<Buffer> bufferEncoder() {{ return Encoders.javaSerialization(Buffer.class); }}
