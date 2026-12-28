@@ -40,7 +40,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * (#_array_shape_overload there): each element is read from the C array, NULL where the output
  * array the shape names as nulls is true, and with a rowLength the elements are cut into rows of
  * the length the function it names answers, an array of arrays, as dumpValues(raster, integer,
- * boolean) answers a height by width array of the values of a band, NULL for a nodata pixel.
+ * boolean) answers a height by width array of the values of a band, NULL for a nodata pixel. An
+ * element equal to the nullElement the shape states is NULL too, as clusterDBSCAN(geometry[],
+ * float, integer) answers NULL for a noise point, UINT32_MAX in the C array.
  * The generator runs over a catalog of two functions, as JvmStructFieldColumnTest runs it, so no
  * jar and no libmeos.
  */
@@ -50,7 +52,9 @@ class JvmArrayShapeTest {
 
     /** values(v const Temporal *, band int, nodata bool **, count int *) -> double *, of the SQL
      * signature values(tint, integer) RETURNS float[] stating its null mask and its rows, and
-     * width(v const Temporal *) -> int answering the length of a row. */
+     * width(v const Temporal *) -> int answering the length of a row; clusters(v const Temporal *,
+     * count int *) -> uint32_t *, of clusters(tint) RETURNS integer[] stating its NULL value, and
+     * weights, the same function over double, whose NULL value no Java literal states. */
     private static final String CATALOG = "{\"functions\": ["
         + "{\"name\": \"values\", \"file\": \"meos.h\", \"api\": \"public\", \"sqlfn\": \"values\","
         + " \"returnType\": {\"c\": \"double *\", \"canonical\": \"double *\"},"
@@ -66,20 +70,36 @@ class JvmArrayShapeTest {
         + "{\"name\": \"width\", \"file\": \"meos.h\", \"api\": \"public\", \"sqlfn\": \"width\","
         + " \"returnType\": {\"c\": \"int\", \"canonical\": \"int\"},"
         + " \"params\": [{\"name\": \"v\", \"cType\": \"const Temporal *\", \"canonical\": \"const Temporal *\"}],"
-        + " \"sqlSignatures\": [{\"args\": [\"tint\"], \"ret\": \"integer\"}]}],"
+        + " \"sqlSignatures\": [{\"args\": [\"tint\"], \"ret\": \"integer\"}]},"
+        + marked("clusters", "uint32_t", "integer") + "," + marked("weights", "double", "float") + "],"
         // the sqlTypes the catalog states (MEOS-API parser/sqltypes.py)
         + " \"sqlTypes\": {\"tint\": {\"byValue\": false, \"cType\": \"Temporal\", \"codec\": {\"decoder\": \"temporal_from_wkb\", \"decoderAux\": [], \"encoder\": \"temporal_as_wkb\", \"encoderAux\": [], \"kind\": \"bytes\"}}},"
         + " \"typeEncodings\": {"
         + "  \"Temporal\": {\"bytes\": {\"decoder\": \"temporal_from_wkb\", \"encoder\": \"temporal_as_wkb\"}}},"
         + " \"structs\": [], \"objectModel\": {\"classes\": {}}, \"enums\": [], \"macros\": []}";
 
+    /** A function of a temporal value answering an array of `elem`, UINT32_MAX for a NULL element. */
+    private static String marked(String name, String elem, String sql) {
+        return "{\"name\": \"" + name + "\", \"file\": \"meos.h\", \"api\": \"public\", \"sqlfn\": \"" + name + "\","
+            + " \"returnType\": {\"c\": \"" + elem + " *\", \"canonical\": \"" + elem + " *\"},"
+            + " \"params\": [{\"name\": \"v\", \"cType\": \"const Temporal *\", \"canonical\": \"const Temporal *\"},"
+            + "  {\"name\": \"count\", \"cType\": \"int *\", \"canonical\": \"int *\"}],"
+            + " \"shape\": {\"arrayReturn\": {\"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
+            + "  \"element\": {\"c\": \"" + elem + "\", \"canonical\": \"" + elem + "\"}}, \"outParams\": [\"count\"]},"
+            + " \"sqlSignatures\": [{\"args\": [\"tint\"], \"ret\": \"" + sql + "[]\","
+            + "  \"arrayShape\": {\"nullElement\": \"4294967295\"}}]}";
+    }
+
     private static final String JAR = "{"
         + "\"values\": {\"ret\": \"jnr.ffi.Pointer\", \"arg_types\": [\"jnr.ffi.Pointer\", \"int\", \"jnr.ffi.Pointer\", \"jnr.ffi.Pointer\"]},"
         + "\"width\": {\"ret\": \"int\", \"arg_types\": [\"jnr.ffi.Pointer\"]},"
+        + "\"clusters\": {\"ret\": \"jnr.ffi.Pointer\", \"arg_types\": [\"jnr.ffi.Pointer\", \"jnr.ffi.Pointer\"]},"
+        + "\"weights\": {\"ret\": \"jnr.ffi.Pointer\", \"arg_types\": [\"jnr.ffi.Pointer\", \"jnr.ffi.Pointer\"]},"
         + "\"temporal_from_wkb\": {\"ret\": \"jnr.ffi.Pointer\", \"arg_types\": [\"byte[]\"]},"
         + "\"temporal_as_wkb\": {\"ret\": \"byte[]\", \"arg_types\": [\"jnr.ffi.Pointer\", \"byte\"]}}";
 
-    /** Prints {engine: [{args, why, body, eval}]}, one entry per overload of values. */
+    /** Prints {engine: [{name, args, why, body, cls, type}]}, one entry per overload of values,
+     * clusters and weights. */
     private static final String DRIVER = String.join("\n",
         "import json, sys",
         "sys.path.insert(0, sys.argv[1])",
@@ -92,9 +112,9 @@ class JvmArrayShapeTest {
         "                  ('spark', g.SqlModel(cat, jar, g.SPARK_SQL_PKG, 'spark'))):",
         "    rows = []",
         "    for name, sargs, sdef, ov, why, isset, arity in g._sql_overloads(",
-        "            m, cat, jar, m.layout, defaultdict(int), lambda f: f['name'] == 'values'):",
-        "        if name == 'values':",
-        "            rows.append({'args': sargs, 'why': why, 'body': [] if ov is None else ov[3],",
+        "            m, cat, jar, m.layout, defaultdict(int), lambda f: f['name'] != 'width'):",
+        "        if name in ('values', 'clusters', 'weights'):",
+        "            rows.append({'name': name, 'args': sargs, 'why': why, 'body': [] if ov is None else ov[3],",
         "                         'cls': None if ov is None else ov[2],",
         "                         'type': None if ov is None else ov[4]})",
         "    out[engine] = rows",
@@ -124,10 +144,20 @@ class JvmArrayShapeTest {
         }
     }
 
+    /** The one overload of `name` on `engine`. */
+    private static JsonNode overload(String engine, String name) {
+        JsonNode one = null;
+        for (JsonNode row : results.get(engine)) {
+            if (!row.get("name").asText().equals(name)) continue;
+            assertNull(one, engine + " " + results.get(engine));
+            one = row;
+        }
+        assertNotNull(one, engine + " " + results.get(engine));
+        return one;
+    }
+
     private static JsonNode built(String engine) {
-        JsonNode all = results.get(engine);
-        assertEquals(1, all.size(), engine + " " + all);
-        JsonNode one = all.get(0);
+        JsonNode one = overload(engine, "values");
         assertEquals("[\"tint\",\"integer\"]", one.get("args").toString(), engine);
         assertTrue(one.get("why").isNull(), engine + " " + one);
         return one;
@@ -158,5 +188,23 @@ class JvmArrayShapeTest {
             assertTrue(body.contains("MeosSqlRuntime.free(_m);") && body.contains("MeosSqlRuntime.free(_r);"),
                 engine + " " + body);
         }
+    }
+
+    @Test
+    void anElementEqualToTheNullElementIsNull() {
+        for (String engine : new String[] {"flink", "spark"}) {
+            JsonNode one = overload(engine, "clusters");
+            assertTrue(one.get("why").isNull(), engine + " " + one);
+            assertEquals("Integer[]", one.get("cls").asText(), engine);
+            String body = one.get("body").toString();
+            assertTrue(body.contains("_rows[_i] = (_r.getInt((long) _i * 4L) == (int) 4294967295L ? null : "
+                + "_r.getInt((long) _i * 4L));"), engine + " " + body);
+        }
+    }
+
+    @Test
+    void aNullElementNoIntegerLiteralStatesIsRefused() {
+        for (String engine : new String[] {"flink", "spark"})
+            assertEquals("arrayShape:nullElement/Double", overload(engine, "weights").get("why").asText(), engine);
     }
 }
