@@ -35,7 +35,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * What ObjectClassGenerator makes of a struct the catalog lays out and no class holds: a record of
  * its fields, read and written at the offsets stated ({@code offset_bits}, {@code sizeBytes}),
  * which a member answers, takes, or takes a list of. A struct with a field that is neither a scalar
- * nor a text defers the member. The generator runs over a catalog of four functions, as
+ * nor a text defers the member. A class the catalog states MEOS keeps ({@code ownership} borrowed)
+ * is answered by no member. The generator runs over a catalog of six functions, as
  * #ObjectClassArrayElementTest runs it, so no jar and no libmeos.
  */
 class ObjectClassStructValueTest {
@@ -63,7 +64,9 @@ class ObjectClassStructValueTest {
             + function("tree_cover", "int", "", "{\"inputArrays\": [{\"param\": \"parts\", \"lengthFrom\":"
                     + " {\"kind\": \"param\", \"name\": \"n\"}, \"element\": {" + slot("Extent", "Extent") + "}}]}",
                     param("t", "const Tree *"), param("parts", "const Extent *"), param("n", "int")) + ", "
-            + function("tree_state", "State *", " \"ownership\": \"caller\",", "{}", param("t", "const Tree *"))
+            + function("tree_state", "State *", " \"ownership\": \"caller\",", "{}", param("t", "const Tree *")) + ", "
+            + function("tree_copy", "Tree *", " \"ownership\": \"caller\",", "{}", param("t", "const Tree *")) + ", "
+            + function("tree_cached", "Tree *", " \"ownership\": \"borrowed\",", "{}", param("id", "int"))
             + "], \"aggregates\": [], \"typeEncodings\": {}, \"enums\": [], \"macros\": [], \"structs\": ["
             + "{\"name\": \"Extent\", \"sizeBytes\": 24, \"fields\": [" + field("flags", "uint16_t", 0) + ", "
             + field("x_min", "double", 64) + ", " + field("label", "const char *", 128) + "]},"
@@ -73,7 +76,9 @@ class ObjectClassStructValueTest {
             + "{\"function\": \"tree_extent\", \"ooName\": \"extent\"},"
             + " {\"function\": \"tree_grow\", \"ooName\": \"grow\"},"
             + " {\"function\": \"tree_cover\", \"ooName\": \"cover\"},"
-            + " {\"function\": \"tree_state\", \"ooName\": \"state\"}]}}}}";
+            + " {\"function\": \"tree_state\", \"ooName\": \"state\"},"
+            + " {\"function\": \"tree_copy\", \"ooName\": \"copy\"},"
+            + " {\"function\": \"tree_cached\", \"ooName\": \"cached\"}]}}}}";
 
     private static String tree;
     private static String extent;
@@ -115,6 +120,13 @@ class ObjectClassStructValueTest {
         assertTrue(tree.contains("public int grow(Extent by) {"), tree);
         assertTrue(tree.contains("public int cover(java.util.List<Extent> parts) {"), tree);
         assertTrue(tree.contains("GeneratedFunctions.tree_cover(getInner(), _parts, (parts == null ? 0 : parts.size()))"), tree);
+    }
+
+    /** The member is left out, as #aStructWithAnAddressIsNoRecord leaves out its own. */
+    @Test
+    void aClassMeosKeepsIsAnsweredByNoMember() {
+        assertTrue(tree.contains("copy()"), tree);
+        assertFalse(tree.contains("tree_cached"), tree);
     }
 
     @Test

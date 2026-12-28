@@ -2045,6 +2045,11 @@ public class ObjectClassGenerator {
         String held = heldClass(retC, generated);
         String t = pointee(retC);
         if (held != null) {
+            // A result MEOS keeps (the catalog's ownership is borrowed) is no value of this layer,
+            // whose values their owner releases: the member stays in the flat layer.
+            if (f.path("ownership").asText().equals("borrowed")) {
+                return null;
+            }
             return new String[] {held, "        Pointer _r = " + invoke + ";\n        return _r == null ? null : "
                     + wrap(held, "_r") + ";\n"};
         }
