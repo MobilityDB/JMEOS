@@ -38,6 +38,7 @@ import org.locationtech.jts.io.ParseException;
 import functions.*;
 import java.time.OffsetDateTime;
 import types.TGeomPoint;
+import types.Text;
 import types.PointTPoint;
 import types.PointTimeTPoint;
 import types.TGeomPointInst;
@@ -1129,7 +1130,7 @@ public class TGeomPointTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         TGeomPoint source = (TGeomPoint) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
         java.util.List<PointTimeTPoint> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
-            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC), false, false);
+            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC), false, false, Text.in("UTC"));
         assertEquals(2, fragments.size());
         assertEquals("POINT(0 0)", fragments.get(1).point().asText(15));
         assertEquals(OffsetDateTime.of(2019, 9, 2, 0, 0, 0, 0, ZoneOffset.UTC),
@@ -1145,7 +1146,7 @@ public class TGeomPointTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         TGeomPoint source = (TGeomPoint) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
         java.util.List<PointTimeTPoint> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
-            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), false, false);
+            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), false, false, Text.in("UTC"));
         assertEquals(3, fragments.size());
         assertEquals("{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(1.5 1)@2019-09-01 12:00:00+00)}",
             fragments.get(0).tpoint().toString());
@@ -1155,7 +1156,7 @@ public class TGeomPointTest {
             fragments.get(2).tpoint().toString());
         assertEquals(2, source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
             Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2000, 1, 3, 0, 0, 0, 0, ZoneOffset.UTC),
-            false, false).size());
+            false, false, Text.in("UTC")).size());
     }
 
     @org.junit.jupiter.api.Test
