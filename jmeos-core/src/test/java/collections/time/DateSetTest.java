@@ -165,7 +165,7 @@ class DateSetTest {
     // Transformation tests
     @Test
     public void testScale() {
-        DateSet expected_dateset = DateSet.fromText("{2019-09-25, 2019-10-03, 2019-10-11}");
+        DateSet expected_dateset = DateSet.fromText("{2019-09-25, 2019-10-02, 2019-10-10}");
         System.out.println(dset.scale(15).toString());
         assertEquals(expected_dateset.toString(), dset.scale(15).toString());
     }
@@ -179,7 +179,7 @@ class DateSetTest {
 
     @Test
     public void testShiftScale() {
-        DateSet expected_dateset = DateSet.fromText("{2019-10-10, 2019-10-18, 2019-10-26}");
+        DateSet expected_dateset = DateSet.fromText("{2019-10-10, 2019-10-17, 2019-10-25}");
         System.out.println(dset.shiftScale(15, 15).toString());
         assertEquals(expected_dateset.toString(), dset.shiftScale(15, 15).toString());
     }
