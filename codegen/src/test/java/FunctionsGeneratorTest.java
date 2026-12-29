@@ -1193,6 +1193,54 @@ class FunctionsGeneratorTest {
             assertFalse(out.contains(".toEpochSecond()"));
             // Interface uses long
             assertTrue(out.contains("Pointer timestamptz_to_stbox(long t)"));
+            // The host form casts and calls the form over the TimestampTz, which calls MEOS
+            assertTrue(out.contains("return timestamptz_to_stbox(t_new);"));
+            assertTrue(out.contains("public static Pointer timestamptz_to_stbox(long t)"));
+            assertTrue(out.contains("_meos_a.timestamptz_to_stbox(t)"));
+        }
+
+        /** Mirrors #timestampTzConversion, the function answering a timestamp too. */
+        @Test
+        @DisplayName("the TimestampTz form of a function answers the TimestampTz")
+        void timestampTzFormAnswersTimestampTz() throws Exception {
+            String json = """
+                {"families": [],
+                  "typedefs": [{"name": "TimestampTz", "canonical": "int64_t"}],
+                  "functions": [{
+                    "family": "CORE", "name": "timestamptz_shift",
+                    "returnType": {"c": "TimestampTz", "canonical": "TimestampTz"},
+                    "params": [
+                      {"name": "t", "cType": "TimestampTz", "canonical": "TimestampTz"}
+                    ]
+                  }]
+                }
+                """;
+            String out = generateFromJson(json);
+            assertTrue(out.contains("public static long timestamptz_shift(long t)"));
+            assertTrue(out.contains("public static OffsetDateTime timestamptz_shift(OffsetDateTime t)"));
+            assertTrue(out.contains("return MeosConvert.toOffsetDateTime(timestamptz_shift(t_new));"));
+        }
+
+        /** Mirrors #timeCastCallsItsMeosFunction. */
+        @Test
+        @DisplayName("the TimestampTz a text states is read without its host type")
+        void timestampTzReaderAnswersTimestampTz() throws Exception {
+            String json = """
+                {"families": [],
+                  "typedefs": [{"name": "TimestampTz", "canonical": "int64_t"}],
+                  "functions": [{
+                    "family": "CORE", "name": "timestamptz_in",
+                    "returnType": {"c": "TimestampTz", "canonical": "TimestampTz"},
+                    "params": [
+                      {"name": "str", "cType": "const char *", "canonical": "const char *"},
+                      {"name": "typmod", "cType": "int32", "canonical": "int"}
+                    ]
+                  }]
+                }
+                """;
+            String out = generateFromJson(json);
+            assertTrue(out.contains("public static long timestamptzIn(String _str, int _typmod)"));
+            assertTrue(out.contains("long _result = _meos_a.timestamptz_in(_str, _typmod);"));
         }
 
         @Test

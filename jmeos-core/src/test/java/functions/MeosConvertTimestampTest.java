@@ -25,6 +25,7 @@
 
 package functions;
 
+import jnr.ffi.Pointer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -118,5 +119,19 @@ class MeosConvertTimestampTest {
         // an instant whose microseconds from the Unix epoch no long holds
         assertThrows(ArithmeticException.class,
                 () -> MeosConvert.toTimestampTz(utc(294277, 1, 1, 0, 0, 0, 0)));
+    }
+
+    @Test
+    @DisplayName("An infinity reaches MEOS as the TimestampTz MEOS reads")
+    void infinityReachesMeos() {
+        assertEquals(Long.MIN_VALUE, GeneratedFunctions.timestamptzIn("-infinity", -1));
+        assertEquals(Long.MAX_VALUE, GeneratedFunctions.timestamptzIn("infinity", -1));
+        // The infinite origin is the default one of the width: Monday 2000-01-03 for a week
+        Pointer week = GeneratedFunctions.interval_in("1 week", -1);
+        Pointer utc = GeneratedFunctions.text_in("UTC");
+        long bin = GeneratedFunctions.timestamptz_get_bin(
+                MeosConvert.toTimestampTz(utc(2001, 1, 3, 0, 0, 0, 0)), week,
+                GeneratedFunctions.timestamptzIn("-infinity", -1), utc);
+        assertEquals(utc(2001, 1, 1, 0, 0, 0, 0), MeosConvert.toOffsetDateTime(bin));
     }
 }
