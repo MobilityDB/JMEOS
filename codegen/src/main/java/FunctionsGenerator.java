@@ -1715,6 +1715,9 @@ public class FunctionsGenerator {
             {"unixUsToTimestamp", "unix_us_to_timestamp"},
     };
 
+    /** The MEOS reader of a timestamptz, whose public wrapper answers the host type. */
+    private static final String TIMESTAMPTZ_READER = "timestamptz_in";
+
     /**
      * Generates the native calls of the time casts {@code MeosConvert} makes, each
      * raising the MEOS error of its function. A cast whose function the catalog lacks is not
@@ -1744,6 +1747,20 @@ public class FunctionsGenerator {
             sb.append("\t\treturn _result;\n");
             sb.append("\t}\n\n");
         }
+        for (int i = 0; i < functions.size(); i++) {
+            if (functions.get(i).name.equals(TIMESTAMPTZ_READER)) {
+                char part = (char) ('a' + Math.min(i / partSize, PART_COUNT - 1));
+                sb.append("\t/** The TimestampTz ").append(TIMESTAMPTZ_READER)
+                        .append(" reads, the infinities no host type holds included, or its MEOS error */\n");
+                sb.append("\tpublic static long timestamptzIn(String _str, int _typmod) {\n");
+                sb.append("\t\t").append(GUARD_CALL).append("\n");
+                sb.append("\t\tlong _result = _meos_").append(part).append(".").append(TIMESTAMPTZ_READER)
+                        .append("(_str, _typmod);\n");
+                sb.append("\t\tMeosErrorHandler.checkError();\n");
+                sb.append("\t\treturn _result;\n");
+                sb.append("\t}\n\n");
+            }
+        }
         return sb.toString();
     }
 
@@ -1757,11 +1774,10 @@ public class FunctionsGenerator {
      *   4. Converts the return value back to the user-friendly type if needed
      *   5. Checks for MEOS errors
      *
-     * The wrapper signature uses mapCTypeToJavaWrapper(), so a temporal param or
-     * return type differs between the interface (long TimestampTz) and the wrapper
-     * (OffsetDateTime/LocalDateTime). The gap is bridged with the generated MeosConvert:
+     * A function taking a timestamp has a form over the TimestampTz and Timestamp of MEOS, the
+     * long the interface takes, and one over the host types mapCTypeToJavaWrapper() states
+     * (#generateHostTimeForm). One only answering a timestamp answers the host type:
      *
-     *   var t_new = MeosConvert.toTimestampTz(t);   // param → long
      *   return MeosConvert.toOffsetDateTime(_result); // return → date
      */
     // An out-param (shape.outParams) plays one of two ROLES, read from its C type, not its
@@ -1792,6 +1808,35 @@ public class FunctionsGenerator {
     private static boolean isByteInput(List<ParamDef> ps, int i) {
         return i + 1 < ps.size() && !ps.get(i).out() && isByteCType(ps.get(i).cType())
                 && ps.get(i + 1).cType().replace("const ", "").trim().equals("size_t");
+    }
+
+    /**
+     * The form of a function taking a timestamp over the host types: each OffsetDateTime or
+     * LocalDateTime is cast by MeosConvert and handed to the form over the MEOS types, whose
+     * timestamp is cast back.
+     */
+    private String generateHostTimeForm(FunctionDef fn, List<WrapperParam> wparams, String returnType) {
+        StringBuilder sb = new StringBuilder();
+        StringJoiner args = new StringJoiner(", ");
+        sb.append("\t@SuppressWarnings(\"unused\")\n");
+        sb.append("\tpublic static ").append(returnType).append(" ").append(fn.name).append("(")
+                .append(buildWrapperParamList(wparams)).append(") {\n");
+        for (WrapperParam wp : wparams) {
+            if (wp.needsConversion()) {
+                sb.append("\t\tvar ").append(wp.name()).append("_new = MeosConvert.")
+                        .append(wp.wrapperType().equals("OffsetDateTime") ? "toTimestampTz(" : "toTimestamp(")
+                        .append(wp.name()).append(");\n");
+            }
+            args.add(wp.needsConversion() ? wp.name() + "_new" : wp.name());
+        }
+        String call = fn.name + "(" + args + ")";
+        sb.append("\t\t").append(switch (returnType) {
+            case "void"           -> call;
+            case "OffsetDateTime" -> "return MeosConvert.toOffsetDateTime(" + call + ")";
+            case "LocalDateTime"  -> "return MeosConvert.toLocalDateTime(" + call + ")";
+            default               -> "return " + call;
+        }).append(";\n");
+        return sb.append("\t}\n").toString();
     }
 
     private String generateStaticMethod(FunctionDef fn, int partIndex) {
@@ -1883,6 +1928,18 @@ public class FunctionsGenerator {
                 : isStructResult ? resultStructClass
                 : isByteResult ? "byte[]" : mapCTypeToJavaWrapper(fn.retCType);
 
+        // A function taking a timestamp has two forms: the one taking and answering the TimestampTz
+        // and the Timestamp of MEOS, which calls MEOS, and the one taking and answering their host
+        // types, which casts them and calls the first.
+        if (wparams.stream().anyMatch(WrapperParam::needsConversion)) {
+            sb.append(generateHostTimeForm(fn, wparams, wrapperReturnType)).append("\n");
+            wparams.replaceAll(wp -> wp.needsConversion()
+                    ? new WrapperParam(wp.name(), wp.interfaceType(), wp.interfaceType(), false) : wp);
+            if (isTemporalCType(fn.retCType) && !isBoolResultPattern) {
+                wrapperReturnType = mapCTypeToJava(fn.retCType);
+            }
+        }
+
         // A callback MEOS keeps for later calls is held in a static field the wrapper fills
         // before handing it over, so it stays reachable for as long as MEOS can call it.
         List<String> retainedCallbacks = new ArrayList<>();
@@ -1956,18 +2013,6 @@ public class FunctionsGenerator {
                     .append(paramName).append(".length);\n");
         }
 
-        // --- Conversion variables (OffsetDateTime/LocalDateTime → long) ---
-        // Emit epoch-second conversion for each temporal param.
-        for (WrapperParam wp : wparams) {
-            if (wp.needsConversion) {
-                if (wp.wrapperType.equals("OffsetDateTime") || wp.wrapperType.equals("LocalDateTime")) {
-                    sb.append("\t\tvar ").append(wp.name).append("_new = MeosConvert.")
-                            .append(wp.wrapperType.equals("OffsetDateTime") ? "toTimestampTz(" : "toTimestamp(")
-                            .append(wp.name).append(");\n");
-                }
-            }
-        }
-
         // --- Build argument list for the interface call ---
         // Hidden params are forwarded by their local name: the out-parameter as `_buffer`.
         StringJoiner args = new StringJoiner(", ");
@@ -1982,8 +2027,7 @@ public class FunctionsGenerator {
             } else if (isSizeOut(p)) {
                 args.add(p.name); // size_out buffer is allocated under its own name
             } else {
-                boolean converted = isTemporalCType(p.cType());
-                args.add(converted ? p.name + "_new" : p.name);
+                args.add(p.name);
             }
         }
 

@@ -81,11 +81,13 @@ SIG_RE = re.compile(
     r'^\s*public\s+static\s+(?P<ret>[\w\.<>\[\]]+)\s+(?P<name>\w+)\((?P<args>[^)]*)\)')
 
 
-def parse_jmeos_signatures(jar):
+def parse_jmeos_signatures(jar, meos_times=False):
     """javap functions.GeneratedFunctions -> {name: {ret, arg_types}} (jar SoT).
 
     The jar is the ground truth of what the bundled JMEOS actually exposes, so the
-    facade surface is exactly the jar surface."""
+    facade surface is exactly the jar surface. A function taking a timestamp has two forms
+    there, over the host types and over the TimestampTz and Timestamp of MEOS: `meos_times`
+    reads the second."""
     out = subprocess.run(
         ['javap', '-cp', str(jar), 'functions.GeneratedFunctions'],
         check=True, capture_output=True, text=True).stdout
@@ -94,6 +96,8 @@ def parse_jmeos_signatures(jar):
         m = SIG_RE.match(line.rstrip(';'))
         if m:
             raw = m.group('args').strip()
+            if m.group('name') in jmeos and ('java.time.' in raw) == meos_times:
+                continue
             jmeos[m.group('name')] = {
                 'ret': m.group('ret'),
                 'arg_types': [a.strip() for a in raw.split(',')] if raw else [],
@@ -1051,8 +1055,8 @@ def _arg(m, sql, p, jt, name, temps):
         return t
     if sql in ('text', 'cstring') and jt in ('int', 'byte') and c in m.enum_parser:
         return f'GeneratedFunctions.{m.enum_parser[c]}({name})'
-    if sql == 'timestamptz' and jt == 'java.time.OffsetDateTime':
-        return f'{name}.atOffset(java.time.ZoneOffset.UTC)'
+    if sql == 'timestamptz' and jt == 'long' and c == 'TimestampTz':
+        return f'MeosSqlRuntime.micros({name})'
     if sql == 'date' and jt == 'int' and c == 'DateADT':
         return f'MeosSqlRuntime.dateAdt({name})'
     return None
@@ -1166,6 +1170,8 @@ def _ret(m, sql, f, jt, outs):
         return 'Double', guard + ['return (double) _r;']
     if sql in ('text', 'cstring') and jt == 'java.lang.String':
         return 'String', ['return _r;']
+    if sql == 'timestamptz' and jt == 'long' and rc == 'TimestampTz':
+        return 'java.time.Instant', ['return MeosSqlRuntime.timestamptz(_r);']
     if sql == 'timestamptz' and jt == 'java.time.OffsetDateTime':
         return 'java.time.Instant', ['return _r == null ? null : _r.toInstant();']
     if sql == 'date' and jt == 'int' and rc == 'DateADT':
@@ -1371,6 +1377,10 @@ def _inputs(m, f, args, jtypes, bound=None, order=None):
     return (params, call, temps), None
 
 
+# The Java type of the TimestampTz and the DateADT of MEOS, by the class of their SQL argument.
+_MEOS_TIME = {'java.time.Instant': 'long', 'java.time.LocalDate': 'int'}
+
+
 def _emit_eval(ov, defaults=None):
     """The Java eval of an overload, #_overload's or #_setret_overload's: the inputs #_inputs
     decodes, released after the body runs, the body itself and the Flink return class."""
@@ -1387,9 +1397,11 @@ def _emit_eval(ov, defaults=None):
     guard = [n for _, n in shown if n not in nulls]
     if guard:
         L.append(f'        if ({" || ".join(f"{n} == null" for n in guard)}) return null;')
-    # An argument left to its SQL default is that default, converted like any other.
+    # An argument left to its SQL default is that default, converted like any other. A time is
+    # the one MEOS reads, held in its own type: the default origin '-infinity' of a bin has no
+    # java.time.Instant nor LocalDate.
     for (t, n), lit in zip(params[len(shown):], defaults or []):
-        L.append(f'        {_jclass(t)} {n} = {lit};')
+        L.append(f'        {_MEOS_TIME.get(t) or _jclass(t)} {n} = {lit};')
     if all(kind == 'value' for _, _, kind in temps):
         for t, e, _ in temps:
             L.append(f'        Pointer {t} = {e};')
@@ -2802,8 +2814,18 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
         return functions.MeosConvert.toTimestampTz(t.atOffset(java.time.ZoneOffset.UTC));
     }
 
+    /** A TimestampTz MEOS read (#timestamptzIn). */
+    public static long micros(long t) {
+        return t;
+    }
+
     public static int dateAdt(java.time.LocalDate d) {
         return functions.MeosConvert.toDateADT(d);
+    }
+
+    /** A DateADT MEOS read (#dateIn). */
+    public static int dateAdt(int d) {
+        return d;
     }
 
     public static java.time.LocalDate date(int d) {
@@ -2823,14 +2845,14 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
     }
 
     /** The timestamp a SQL literal states, read by the MEOS parser in its time zone, as
-     * MobilityDB reads a default such as the time origin '2000-01-03'. */
-    public static java.time.Instant timestamptzIn(String s) {
-        return functions.GeneratedFunctions.timestamptz_in(s, -1).toInstant();
+     * MobilityDB reads a default such as the time origin '-infinity'. */
+    public static long timestamptzIn(String s) {
+        return functions.GeneratedFunctions.timestamptzIn(s, -1);
     }
 
     /** The date a SQL literal states, read by the MEOS parser. */
-    public static java.time.LocalDate dateIn(String s) {
-        return date(functions.GeneratedFunctions.date_in(s));
+    public static int dateIn(String s) {
+        return functions.GeneratedFunctions.date_in(s);
     }
 
     /** The value MEOS read from a SQL literal, such as the space origin 'Point(0 0 0)', in the
@@ -2955,7 +2977,7 @@ public abstract class MeosValueSerializer<T extends MeosValue> extends TypeSeria
 
 def run_flink_sql(args):
     cat = load_catalog(args.catalog)
-    jmeos = parse_jmeos_signatures(args.jar)
+    jmeos = parse_jmeos_signatures(args.jar, meos_times=True)
     m = SqlModel(cat, jmeos)
     root = Path(args.out) / 'src/main/java' / SQL_PKG.replace('.', '/')
     for sub in ('', 'types', 'functions'):
@@ -4438,7 +4460,7 @@ def run_spark_sql(args):
     """The typed Spark SQL surface: the flink-sql engine's overloads, registered once per SQL name
     through #_spark_planning's builder, over a UserDefinedType per SQL value type."""
     cat = load_catalog(args.catalog)
-    jmeos = parse_jmeos_signatures(args.jar)
+    jmeos = parse_jmeos_signatures(args.jar, meos_times=True)
     m = SqlModel(cat, jmeos, SPARK_SQL_PKG, 'spark')
     root = Path(args.out) / 'src/main/java' / SPARK_SQL_PKG.replace('.', '/')
     for sub in ('', 'types', 'functions'):
