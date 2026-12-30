@@ -98,7 +98,21 @@ class ObjectClassMembersTest {
                  + " \"outParams\": [\"vbins\", \"gbins\", \"tbins\", \"count\"]}",
                  param("w", "const struct Widget *"), param("vbins", "double **"),
                  param("gbins", "struct Widget ***"), param("tbins", "TimestampTz **"),
-                 param("count", "int *"))
+                 param("count", "int *")) + ", "
+            + fn("widget_coords", "double *",
+                 "{\"arrayReturn\": {\"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
+                 + " \"element\": {\"c\": \"double\", \"canonical\": \"double\"}},"
+                 + " \"outputArrays\": [{\"param\": \"zcoords\"}, {\"param\": \"times\"}],"
+                 + " \"outParams\": [\"zcoords\", \"times\", \"count\"]}",
+                 param("w", "const struct Widget *"), param("zcoords", "double **"),
+                 param("times", "TimestampTz **"), param("count", "int *")) + ", "
+            + fn("widget_values", "double *",
+                 "{\"arrayReturn\": {\"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
+                 + " \"element\": {\"c\": \"double\", \"canonical\": \"double\"}},"
+                 + " \"outputArrays\": [{\"param\": \"nodata\"}], \"outParams\": [\"nodata\", \"count\"]},"
+                 + " \"sqlSignatures\": [{\"args\": [\"widget\"], \"ret\": \"double precision[]\","
+                 + " \"arrayShape\": {\"nulls\": \"nodata\"}}]",
+                 param("w", "const struct Widget *"), param("nodata", "bool **"), param("count", "int *"))
             + "], \"aggregates\": [{\"sqlName\": \"widgetUnion\", \"args\": [\"widget\", \"integer\"],"
             + " \"transition\": {\"meos\": \"widget_union_transfn\"}, \"final\": {\"meos\": \"widget_union_finalfn\"}},"
             + " {\"sqlName\": \"widgetMerge\", \"altSqlName\": \"widgetMergeAgg\", \"args\": [\"widget\"],"
@@ -106,7 +120,9 @@ class ObjectClassMembersTest {
             + " \"typeEncodings\": {}, \"enums\": [], \"macros\": [],"
             + " \"structs\": [{\"name\": \"Span\", \"fields\": [" + param("lower", "double") + ", "
             + param("upper", "double") + "]}],"
-            + " \"objectModel\": {\"lattice\": {}, \"companions\": {\"Value\": {\"nodes\": {"
+            + " \"objectModel\": {\"records\": {\"WidgetCoords\": {\"doc\": \"Parallel arrays.\", \"fields\": ["
+            + param("xcoords", "double *") + ", " + param("zcoords", "double *") + ", "
+            + param("times", "TimestampTz *") + "]}}, \"lattice\": {}, \"companions\": {\"Value\": {\"nodes\": {"
             + "\"Widget\": {\"parent\": null, \"conditional\": \"FAM\"},"
             + " \"Gadget\": {\"parent\": null, \"conditional\": \"OTHER\"}}}},"
             + " \"classes\": {\"Widget\": {\"cType\": \"Widget\", \"methods\": ["
@@ -118,7 +134,11 @@ class ObjectClassMembersTest {
             + " {\"function\": \"widget_over\", \"ooName\": \"over\"},"
             + " {\"function\": \"widget_merge\", \"ooName\": \"merge\"},"
             + " {\"function\": \"widget_parts\", \"ooName\": \"parts\"},"
-            + " {\"function\": \"widget_split\", \"ooName\": \"split\"}], \"operators\": ["
+            + " {\"function\": \"widget_split\", \"ooName\": \"split\"},"
+            + " {\"function\": \"widget_values\", \"ooName\": \"values\"},"
+            + " {\"function\": \"widget_coords\", \"ooName\": \"coords\", \"record\": {\"name\": \"WidgetCoords\","
+            + " \"fields\": [{\"name\": \"xcoords\", \"result\": true}, {\"name\": \"zcoords\", \"param\": \"zcoords\"},"
+            + " {\"name\": \"times\", \"param\": \"times\"}]}}], \"operators\": ["
             + "{\"function\": \"add_widget_widget\", \"ooName\": \"add\", \"readableName\": \"plus\","
             + " \"receiver\": \"left\"},"
             + " {\"function\": \"sub_float_widget\", \"ooName\": \"rsub\", \"receiver\": \"right\"}]},"
@@ -250,6 +270,26 @@ class ObjectClassMembersTest {
         assertTrue(widget.contains("int _n = _count.getInt(0);"), widget);
         assertTrue(widget.contains("_out.add(new Widget(_r.getPointer((long) _i * Long.BYTES)));"), widget);
         assertTrue(widget.contains("functions.GeneratedFunctions.release(_r);"), widget);
+    }
+
+    @Test
+    void theArraysAFunctionFillsAreTheListsOfItsRecord() {
+        // As #anArrayResultIsAListOfItsElements, each array read over the one count and released;
+        // one MEOS leaves NULL is empty.
+        assertTrue(widget.contains("public WidgetCoords coords() {"), widget);
+        assertTrue(widget.contains("GeneratedFunctions.widget_coords(getInner(), _zcoords, _times, _count)"), widget);
+        assertTrue(widget.contains("java.util.List<Double> _c1 = new java.util.ArrayList<>(_n);\n        if (_azcoords != null) {"), widget);
+        assertTrue(widget.contains("java.util.List<java.time.OffsetDateTime> _c2 = new java.util.ArrayList<>(_n);"), widget);
+        for (String array : new String[] {"_r", "_azcoords", "_atimes"}) {
+            assertTrue(widget.contains("            functions.GeneratedFunctions.release(" + array + ");"), widget);
+        }
+        assertTrue(widget.contains("return new WidgetCoords(_c0, _c1, _c2);"), widget);
+    }
+
+    @Test
+    void anElementTheCatalogFlagsAbsentIsNull() {
+        assertTrue(widget.contains("public java.util.List<Double> values() {"), widget);
+        assertTrue(widget.contains("_out.add(_anodata != null && _anodata.getByte(_i) != 0 ? null : "), widget);
     }
 
     @Test

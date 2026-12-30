@@ -1464,6 +1464,17 @@ public class ObjectClassGenerator {
         return sanitize(sb.toString());
     }
 
+    /** The boxed type of a Java primitive, or the type itself. */
+    private static String boxed(String t) {
+        return switch (t) {
+            case "int" -> "Integer";
+            case "long" -> "Long";
+            case "double" -> "Double";
+            case "boolean" -> "Boolean";
+            default -> t;
+        };
+    }
+
     /** The primitive of a boxed Java type, or the type itself. */
     private static String unboxed(String t) {
         return switch (t) {
@@ -1632,14 +1643,7 @@ public class ObjectClassGenerator {
             if (e == null) {
                 return null;
             }
-            String boxed = switch (e[0]) {
-                case "int" -> "Integer";
-                case "long" -> "Long";
-                case "double" -> "Double";
-                case "boolean" -> "Boolean";
-                default -> e[0];
-            };
-            String type = "java.util.List<" + boxed + ">";
+            String type = "java.util.List<" + boxed(e[0]) + ">";
             String n = "_" + sanitize(f.path("shape").path("outputArrays").get(0).path("lengthFrom").path("name").asText());
             return new String[] {type,
                     "        " + type + " " + var + " = new java.util.ArrayList<>();\n"
@@ -1781,7 +1785,9 @@ public class ObjectClassGenerator {
      * ({@code record}, its fields typed in {@code objectModel.records}), as #rowMember answers the
      * record of a row: each field the value the call writes through the out-parameter it names, or
      * the value the function returns. A {@code bool} the function returns beside its fields says
-     * whether there is a record: a nearest-neighbour cursor at its end answers {@code null}.
+     * whether there is a record: a nearest-neighbour cursor at its end answers {@code null}. A field
+     * the catalog states as an array ({@code shape.arrayReturn}, {@code shape.outputArrays}) is the
+     * list #arrayField reads, as each sibling reads every array beside the one a function answers.
      */
     private Method recordMember(String cls, JsonNode entry, JsonNode f, int receiver, Set<String> generated,
                                 String where) {
@@ -1805,11 +1811,23 @@ public class ObjectClassGenerator {
         if (c == null) {
             return null;
         }
+        Set<String> arrays = new HashSet<>();
+        for (JsonNode a : f.path("shape").path("outputArrays")) {
+            arrays.add(a.path("param").asText());
+        }
+        boolean counted = arrayCount(f) != null;
+        if (!arrays.isEmpty() && !counted) {
+            deferred.add(where + " — arrays of no count beside the value of " + f.path("name").asText());
+            return null;
+        }
         String invoke = "GeneratedFunctions." + f.path("name").asText() + "(" + String.join(", ", c.call()) + ")";
         String absent = "            return null;\n        }\n";
         String body = cleanType(FunctionsGenerator.slotType(f.path("returnType"))).equals("bool")
                 ? "        if (!" + invoke + ") {\n" + absent
                 : "        Pointer _r = " + invoke + ";\n        if (_r == null) {\n" + absent;
+        if (counted) {
+            body += "        int _n = _count.getInt(0);\n";
+        }
         List<String[]> fields = new ArrayList<>();
         List<String> vars = new ArrayList<>();
         for (int k = 0; k < reads.size(); k++) {
@@ -1817,7 +1835,9 @@ public class ObjectClassGenerator {
             String var = "_c" + k;
             String type = record.path("fields").path(k).path("canonical").asText();
             String[] rc;
-            if (fd.has("param")) {
+            if (fd.has("param") ? arrays.contains(fd.path("param").asText()) : counted) {
+                rc = arrayField(type, fd.path("param").asText(null), var, generated);
+            } else if (fd.has("param")) {
                 rc = rowElement(type, "_" + sanitize(fd.path("param").asText()), "0", var, List.of(), generated);
             } else {
                 String held = heldClass(type, generated);
@@ -1835,6 +1855,33 @@ public class ObjectClassGenerator {
         rowRecords.put(rec, fields);
         return new Method(entry.path("ooName").asText(), f.path("name").asText(), rec, receiver < 0, c.args(),
                 c.body(body + "        return new " + rec + "(" + String.join(", ", vars) + ");\n"));
+    }
+
+    /**
+     * The list a field of a record holds and the statements reading it as {@code var}: the {@code _n}
+     * elements of the array of C type {@code type} the call writes through {@code param}, or
+     * answers where {@code param} is {@code null}, each read as #rowElement reads one and the array
+     * released. An array MEOS leaves NULL (the z coordinates of a point without Z) is an empty list.
+     */
+    private String[] arrayField(String type, String param, String var, Set<String> generated) {
+        String array = param == null ? "_r" : "_a" + sanitize(param);
+        String c = cleanType(type);
+        String[] e = c.endsWith("*")
+                ? rowElement(c.substring(0, c.length() - 1).trim(), array, "_i", var + "e", List.of(), generated)
+                : null;
+        if (e == null) {
+            return null;
+        }
+        String list = "java.util.List<" + boxed(e[0]) + ">";
+        return new String[] {list,
+                (param == null ? ""
+                        : "        Pointer " + array + " = _" + sanitize(param) + ".getPointer(0);\n")
+                + "        " + list + " " + var + " = new java.util.ArrayList<>(_n);\n"
+                + "        if (" + array + " != null) {\n"
+                + "            for (int _i = 0; _i < _n; _i++) {\n"
+                + e[1].replaceAll("(?m)^", "        ")
+                + "                " + var + ".add(" + var + "e);\n            }\n"
+                + "            functions.GeneratedFunctions.release(" + array + ");\n        }\n"};
     }
 
     /** Whether two records have the same fields, of the same types, in the same order. */
@@ -1985,7 +2032,23 @@ public class ObjectClassGenerator {
         return sb.toString();
     }
 
-    /** The answer of a function answering an array: a list of its elements, or {@code null}. */
+    /**
+     * The output array flagging the elements that are absent from the array f answers
+     * ({@code sqlSignatures[].arrayShape.nulls}: the nodata pixels of dumpValues), or {@code null}.
+     */
+    private static String nullFlags(JsonNode f) {
+        for (JsonNode sig : f.path("sqlSignatures")) {
+            if (sig.path("arrayShape").has("nulls")) {
+                return sig.path("arrayShape").path("nulls").asText();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The answer of a function answering an array: a list of its elements, or {@code null}. An
+     * element #nullFlags flags is {@code null}, as the arrays #gridPrelude writes take one.
+     */
     private String[] arrayAnswer(JsonNode f, String invoke, Set<String> generated) {
         String elem = f.path("shape").path("arrayReturn").path("element").path("canonical").asText();
         String[] el = arrayElement(elem, generated);
@@ -1993,13 +2056,18 @@ public class ObjectClassGenerator {
             return null;
         }
         String type = "java.util.List<" + el[0] + ">";
+        String nulls = nullFlags(f);
+        String flags = nulls == null ? null : "_a" + sanitize(nulls);
         return new String[] {type,
                 "        Pointer _r = " + invoke + ";\n"
                 + "        if (_r == null) {\n            return null;\n        }\n"
                 + "        int _n = _count.getInt(0);\n"
+                + (flags == null ? ""
+                        : "        Pointer " + flags + " = _" + sanitize(nulls) + ".getPointer(0);\n")
                 + "        " + type + " _out = new java.util.ArrayList<>(_n);\n"
                 + "        for (int _i = 0; _i < _n; _i++) {\n"
-                + "            _out.add(" + el[1] + ");\n"
+                + "            _out.add(" + (flags == null ? ""
+                        : flags + " != null && " + flags + ".getByte(_i) != 0 ? null : ") + el[1] + ");\n"
                 + "        }\n"
                 // MEOS allocates the array; each element is a value of its own or copied above
                 + "        functions.GeneratedFunctions.release(_r);\n"
