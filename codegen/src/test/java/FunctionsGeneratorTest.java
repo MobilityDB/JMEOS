@@ -45,8 +45,6 @@ class FunctionsGeneratorTest {
 
     // Reflected private methods
     private Method mapCTypeToJava;
-    private Method mapCTypeToJavaWrapper;
-    private Method isTemporalCType;
     private Method isOwnedCharReturn;
     private Method resolveResultStrategy;
     private Method sanitizeParamName;
@@ -59,8 +57,6 @@ class FunctionsGeneratorTest {
         tempDir = Files.createTempDirectory("codegen-test");
 
         mapCTypeToJava        = reflect("mapCTypeToJava",        String.class);
-        mapCTypeToJavaWrapper = reflect("mapCTypeToJavaWrapper", String.class);
-        isTemporalCType       = reflect("isTemporalCType",       String.class);
         isOwnedCharReturn     = reflect("isOwnedCharReturn",     String.class);
         sanitizeParamName     = reflect("sanitizeParamName",     String.class);
         run                   = reflect("run",                   String.class, String.class);
@@ -96,14 +92,6 @@ class FunctionsGeneratorTest {
 
     private String mapJava(String cType) throws Exception {
         return (String) mapCTypeToJava.invoke(generator, cType);
-    }
-
-    private String mapWrapper(String cType) throws Exception {
-        return (String) mapCTypeToJavaWrapper.invoke(generator, cType);
-    }
-
-    private boolean isTemporal(String cType) throws Exception {
-        return (boolean) isTemporalCType.invoke(generator, cType);
     }
 
     private boolean isOwnedChar(String retCType) throws Exception {
@@ -409,62 +397,6 @@ class FunctionsGeneratorTest {
 
             assertEquals("int", mapJava("MyCustomEnum"));
         }
-    }
-
-    // =========================================================================
-    // mapCTypeToJavaWrapper: user-friendly wrapper type mapping
-    // =========================================================================
-
-    @Nested
-    @DisplayName("mapCTypeToJavaWrapper")
-    class MapCTypeToJavaWrapperTests {
-
-        @Test void TimestampTz_toOffsetDateTime() throws Exception {
-            assertEquals("OffsetDateTime", mapWrapper("TimestampTz"));
-        }
-
-        @Test void Timestamp_toLocalDateTime() throws Exception {
-            assertEquals("LocalDateTime", mapWrapper("Timestamp"));
-        }
-
-        @Test void constTimestampTz() throws Exception {
-            assertEquals("OffsetDateTime", mapWrapper("const TimestampTz"));
-        }
-
-        @Test void int_unchanged() throws Exception {
-            assertEquals("int", mapWrapper("int"));
-        }
-
-        @Test void pointer_unchanged() throws Exception {
-            assertEquals("Pointer", mapWrapper("STBox *"));
-        }
-
-        @Test void DateADT_staysInt() throws Exception {
-            readCatalogNames();
-            assertEquals("int", mapWrapper("DateADT"));
-        }
-
-        @Test void bool_unchanged() throws Exception {
-            assertEquals("boolean", mapWrapper("bool"));
-        }
-    }
-
-    // =========================================================================
-    // isTemporalCType
-    // =========================================================================
-
-    @Nested
-    @DisplayName("isTemporalCType")
-    class IsTemporalCTypeTests {
-
-        @Test void TimestampTz_true() throws Exception  { assertTrue(isTemporal("TimestampTz")); }
-        @Test void Timestamp_true() throws Exception    { assertTrue(isTemporal("Timestamp")); }
-        @Test void constTimestampTz_true() throws Exception { assertTrue(isTemporal("const TimestampTz")); }
-
-        @Test void int_false() throws Exception         { assertFalse(isTemporal("int")); }
-        @Test void DateADT_false() throws Exception     { assertFalse(isTemporal("DateADT")); }
-        @Test void Pointer_false() throws Exception     { assertFalse(isTemporal("STBox *")); }
-        @Test void double_false() throws Exception      { assertFalse(isTemporal("double")); }
     }
 
     // =========================================================================
@@ -1171,7 +1103,7 @@ class FunctionsGeneratorTest {
         }
 
         @Test
-        @DisplayName("TimestampTz param generates epoch conversion in wrapper")
+        @DisplayName("a function takes the TimestampTz of MEOS alone")
         void timestampTzConversion() throws Exception {
             String json = """
                 {"families": [],
@@ -1186,22 +1118,14 @@ class FunctionsGeneratorTest {
                 }
                 """;
             String out = generateFromJson(json);
-            // Wrapper uses OffsetDateTime
-            assertTrue(out.contains("public static Pointer timestamptz_to_stbox(OffsetDateTime t)"));
-            // Conversion routed through the converter, not inline epoch math
-            assertTrue(out.contains("var t_new = MeosConvert.toTimestampTz(t)"));
-            assertFalse(out.contains(".toEpochSecond()"));
-            // Interface uses long
-            assertTrue(out.contains("Pointer timestamptz_to_stbox(long t)"));
-            // The host form casts and calls the form over the TimestampTz, which calls MEOS
-            assertTrue(out.contains("return timestamptz_to_stbox(t_new);"));
+            assertFalse(out.contains("OffsetDateTime"));
             assertTrue(out.contains("public static Pointer timestamptz_to_stbox(long t)"));
             assertTrue(out.contains("_meos_a.timestamptz_to_stbox(t)"));
         }
 
         /** Mirrors #timestampTzConversion, the function answering a timestamp too. */
         @Test
-        @DisplayName("the TimestampTz form of a function answers the TimestampTz")
+        @DisplayName("a function of a TimestampTz answers the TimestampTz")
         void timestampTzFormAnswersTimestampTz() throws Exception {
             String json = """
                 {"families": [],
@@ -1217,34 +1141,11 @@ class FunctionsGeneratorTest {
                 """;
             String out = generateFromJson(json);
             assertTrue(out.contains("public static long timestamptz_shift(long t)"));
-            assertTrue(out.contains("public static OffsetDateTime timestamptz_shift(OffsetDateTime t)"));
-            assertTrue(out.contains("return MeosConvert.toOffsetDateTime(timestamptz_shift(t_new));"));
-        }
-
-        /** Mirrors #timeCastCallsItsMeosFunction. */
-        @Test
-        @DisplayName("the TimestampTz a text states is read without its host type")
-        void timestampTzReaderAnswersTimestampTz() throws Exception {
-            String json = """
-                {"families": [],
-                  "typedefs": [{"name": "TimestampTz", "canonical": "int64_t"}],
-                  "functions": [{
-                    "family": "CORE", "name": "timestamptz_in",
-                    "returnType": {"c": "TimestampTz", "canonical": "TimestampTz"},
-                    "params": [
-                      {"name": "str", "cType": "const char *", "canonical": "const char *"},
-                      {"name": "typmod", "cType": "int32", "canonical": "int"}
-                    ]
-                  }]
-                }
-                """;
-            String out = generateFromJson(json);
-            assertTrue(out.contains("public static long timestamptzIn(String _str, int _typmod)"));
-            assertTrue(out.contains("long _result = _meos_a.timestamptz_in(_str, _typmod);"));
+            assertFalse(out.contains("OffsetDateTime"));
         }
 
         @Test
-        @DisplayName("TimestampTz return type generates OffsetDateTime wrapper")
+        @DisplayName("a function answers the TimestampTz of MEOS")
         void timestampTzReturnType() throws Exception {
             String json = """
                 {"families": [],
@@ -1259,34 +1160,8 @@ class FunctionsGeneratorTest {
                 }
                 """;
             String out = generateFromJson(json);
-            assertTrue(out.contains("public static OffsetDateTime tinstant_timestamptz(Pointer inst)"));
-            assertTrue(out.contains("return MeosConvert.toOffsetDateTime(_result);"));
-            assertFalse(out.contains("Instant.ofEpochSecond"));
-        }
-
-        /** Mirrors #timestampTzReturnType: a fixture catalog, the generated text asserted. */
-        @Test
-        @DisplayName("a time cast calls its MEOS function natively")
-        void timeCastCallsItsMeosFunction() throws Exception {
-            String json = """
-                {"families": [],
-                  "typedefs": [{"name": "TimestampTz", "canonical": "int64_t"}],
-                  "functions": [{
-                    "family": "CORE", "name": "timestamptz_to_unix_us",
-                    "returnType": {"c": "int64", "canonical": "int64_t"},
-                    "params": [
-                      {"name": "t", "cType": "TimestampTz", "canonical": "TimestampTz"}
-                    ]
-                  }]
-                }
-                """;
-            String out = generateFromJson(json);
-            // the raw count reaches MEOS, never the public wrapper converting it through the cast
-            assertTrue(out.contains("public static long timestamptzToUnixUs(long _value) {\n"
-                    + "\t\tensureReady();\n"
-                    + "\t\tlong _result = _meos_a.timestamptz_to_unix_us(_value);\n"
-                    + "\t\tMeosErrorHandler.checkError();\n"));
-            // a catalog lacking a cast's function stops the generation (conversionNotBoundStops)
+            assertTrue(out.contains("public static long tinstant_timestamptz(Pointer inst)"));
+            assertFalse(out.contains("OffsetDateTime"));
         }
 
         @Test

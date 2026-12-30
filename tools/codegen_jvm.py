@@ -81,13 +81,11 @@ SIG_RE = re.compile(
     r'^\s*public\s+static\s+(?P<ret>[\w\.<>\[\]]+)\s+(?P<name>\w+)\((?P<args>[^)]*)\)')
 
 
-def parse_jmeos_signatures(jar, meos_times=False):
+def parse_jmeos_signatures(jar):
     """javap functions.GeneratedFunctions -> {name: {ret, arg_types}} (jar SoT).
 
     The jar is the ground truth of what the bundled JMEOS actually exposes, so the
-    facade surface is exactly the jar surface. A function taking a timestamp has two forms
-    there, over the host types and over the TimestampTz and Timestamp of MEOS: `meos_times`
-    reads the second."""
+    facade surface is exactly the jar surface."""
     out = subprocess.run(
         ['javap', '-cp', str(jar), 'functions.GeneratedFunctions'],
         check=True, capture_output=True, text=True).stdout
@@ -96,8 +94,6 @@ def parse_jmeos_signatures(jar, meos_times=False):
         m = SIG_RE.match(line.rstrip(';'))
         if m:
             raw = m.group('args').strip()
-            if m.group('name') in jmeos and ('java.time.' in raw) == meos_times:
-                continue
             jmeos[m.group('name')] = {
                 'ret': m.group('ret'),
                 'arg_types': [a.strip() for a in raw.split(',')] if raw else [],
@@ -781,8 +777,7 @@ def _deployed_type(t):
 
 
 def _jshort(t):
-    return {'jnr.ffi.Pointer': 'Pointer', 'java.lang.String': 'String',
-            'java.time.OffsetDateTime': 'OffsetDateTime'}.get(t, t)
+    return {'jnr.ffi.Pointer': 'Pointer', 'java.lang.String': 'String'}.get(t, t)
 
 
 def _javaid(name):
@@ -1172,8 +1167,6 @@ def _ret(m, sql, f, jt, outs):
         return 'String', ['return _r;']
     if sql == 'timestamptz' and jt == 'long' and rc == 'TimestampTz':
         return 'java.time.Instant', ['return MeosSqlRuntime.timestamptz(_r);']
-    if sql == 'timestamptz' and jt == 'java.time.OffsetDateTime':
-        return 'java.time.Instant', ['return _r == null ? null : _r.toInstant();']
     if sql == 'date' and jt == 'int' and rc == 'DateADT':
         return 'java.time.LocalDate', ['return MeosSqlRuntime.date(_r);']
     return None
@@ -2847,7 +2840,7 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
     /** The timestamp a SQL literal states, read by the MEOS parser in its time zone, as
      * MobilityDB reads a default such as the time origin '-infinity'. */
     public static long timestamptzIn(String s) {
-        return functions.GeneratedFunctions.timestamptzIn(s, -1);
+        return functions.GeneratedFunctions.timestamptz_in(s, -1);
     }
 
     /** The date a SQL literal states, read by the MEOS parser. */
@@ -2977,7 +2970,7 @@ public abstract class MeosValueSerializer<T extends MeosValue> extends TypeSeria
 
 def run_flink_sql(args):
     cat = load_catalog(args.catalog)
-    jmeos = parse_jmeos_signatures(args.jar, meos_times=True)
+    jmeos = parse_jmeos_signatures(args.jar)
     m = SqlModel(cat, jmeos)
     root = Path(args.out) / 'src/main/java' / SQL_PKG.replace('.', '/')
     for sub in ('', 'types', 'functions'):
@@ -3023,7 +3016,6 @@ def run_flink_sql(args):
         sigs = names[sqlname]
         body = [f'package {SQL_PKG}.functions;', '',
                 'import functions.GeneratedFunctions;',
-                'import java.time.OffsetDateTime;',
                 'import jnr.ffi.Pointer;',
                 'import org.apache.flink.table.api.DataTypes;',
                 'import org.apache.flink.table.catalog.DataTypeFactory;',
@@ -4460,7 +4452,7 @@ def run_spark_sql(args):
     """The typed Spark SQL surface: the flink-sql engine's overloads, registered once per SQL name
     through #_spark_planning's builder, over a UserDefinedType per SQL value type."""
     cat = load_catalog(args.catalog)
-    jmeos = parse_jmeos_signatures(args.jar, meos_times=True)
+    jmeos = parse_jmeos_signatures(args.jar)
     m = SqlModel(cat, jmeos, SPARK_SQL_PKG, 'spark')
     root = Path(args.out) / 'src/main/java' / SPARK_SQL_PKG.replace('.', '/')
     for sub in ('', 'types', 'functions'):
@@ -4518,7 +4510,6 @@ def run_spark_sql(args):
         sigs = names[sqlname]
         body = [f'package {SPARK_SQL_PKG}.functions;', '',
                 'import functions.GeneratedFunctions;',
-                'import java.time.OffsetDateTime;',
                 'import jnr.ffi.Pointer;',
                 'import org.apache.spark.sql.types.DataType;',
                 'import org.apache.spark.sql.types.DataTypes;',
