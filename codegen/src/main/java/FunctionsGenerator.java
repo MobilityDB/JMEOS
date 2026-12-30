@@ -95,10 +95,6 @@ public class FunctionsGenerator {
     /** The result types the caller owns that no rule releases, with their count of functions. */
     private final Map<String, Integer> unreleased = new TreeMap<>();
 
-    // A TimestampTz or a Timestamp is an int64_t the wrapper carries as a java.time value: an
-    // OffsetDateTime for the one with a timezone, a LocalDateTime for the one without.
-    private static final Set<String> TIMESTAMP_C_TYPES = Set.of("Timestamp", "TimestampTz");
-
     /** Name of the leading parameter carrying the address of a struct returned through memory. */
     private static final String RESULT_PARAM = "_result_address";
 
@@ -919,8 +915,7 @@ public class FunctionsGenerator {
 
     /**
      * The MEOS functions the conversions of {@code MeosConvert} call, each through its generated
-     * wrapper or, for a count of microseconds from the Unix epoch, through its raw cast
-     * ({@link #TIME_CASTS}).
+     * wrapper.
      */
     static final List<String> CONVERSION_FUNCTIONS = List.of(
             "timestamptz_to_unix_us", "unix_us_to_timestamptz",
@@ -1098,22 +1093,22 @@ public class FunctionsGenerator {
 
             	/** An OffsetDateTime as a MEOS TimestampTz, through unix_us_to_timestamptz. */
             	public static long toTimestampTz(OffsetDateTime t) {
-            		return GeneratedFunctions.unixUsToTimestamptz(unixMicros(t.toInstant()));
+            		return GeneratedFunctions.unix_us_to_timestamptz(unixMicros(t.toInstant()));
             	}
 
             	/** A MEOS TimestampTz as an OffsetDateTime in UTC, through timestamptz_to_unix_us. */
             	public static OffsetDateTime toOffsetDateTime(long ts) {
-            		return instant(GeneratedFunctions.timestamptzToUnixUs(ts)).atOffset(ZoneOffset.UTC);
+            		return instant(GeneratedFunctions.timestamptz_to_unix_us(ts)).atOffset(ZoneOffset.UTC);
             	}
 
             	/** A LocalDateTime as a MEOS Timestamp, through unix_us_to_timestamp. */
             	public static long toTimestamp(LocalDateTime t) {
-            		return GeneratedFunctions.unixUsToTimestamp(unixMicros(t.toInstant(ZoneOffset.UTC)));
+            		return GeneratedFunctions.unix_us_to_timestamp(unixMicros(t.toInstant(ZoneOffset.UTC)));
             	}
 
             	/** A MEOS Timestamp as a LocalDateTime, through timestamp_to_unix_us. */
             	public static LocalDateTime toLocalDateTime(long ts) {
-            		return LocalDateTime.ofInstant(instant(GeneratedFunctions.timestampToUnixUs(ts)),
+            		return LocalDateTime.ofInstant(instant(GeneratedFunctions.timestamp_to_unix_us(ts)),
             				ZoneOffset.UTC);
             	}
 
@@ -1355,36 +1350,6 @@ public class FunctionsGenerator {
     // -------------------------------------------------------------------------
 
     /**
-     * Maps a C type to the user-friendly Java type exposed by the public static
-     * wrapper methods.  This is distinct from the interface-level mapping:
-     *
-     *   TimestampTz → OffsetDateTime
-     *   Timestamp   → LocalDateTime
-     *   DateADT     → int
-     *
-     * All other types delegate to mapCTypeToJava(), keeping a single source of
-     * truth for primitive mappings.
-     */
-    private String mapCTypeToJavaWrapper(String cType) {
-        String cleaned = cType.replace("const ", "").trim();
-        return switch (cleaned) {
-            case "TimestampTz" -> "OffsetDateTime";
-            case "Timestamp"   -> "LocalDateTime";
-            // DateADT stays int: no additional wrapper type needed
-            default            -> mapCTypeToJava(cType);
-        };
-    }
-
-    /**
-     * Returns true if the C type is a temporal type that requires
-     * epoch-conversion code in the static wrapper body.
-     */
-    private boolean isTemporalCType(String cType) {
-        String cleaned = cType.replace("const ", "").trim();
-        return TIMESTAMP_C_TYPES.contains(cleaned);
-    }
-
-    /**
      * Returns true if the C return type is an OWNED {@code char *} that the
      * caller must free: a non-const {@code char *}. {@code const char *}
      * returns are borrowed/static (e.g. temporal_interp, temporal_subtype,
@@ -1622,7 +1587,6 @@ public class FunctionsGenerator {
         sb.append(generateThreadGuard());
         sb.append(generateStructClasses());
         sb.append(generateAllInterfaces(functions, partSize));
-        sb.append(generateTimeCasts(functions, partSize));
         sb.append("\n\n");
 
         for (int i = 0; i < functions.size(); i++) {
@@ -1702,83 +1666,16 @@ public class FunctionsGenerator {
         return sb.toString();
     }
 
-    /**
-     * The MEOS functions the casts of a timestamp and a timestamptz convert through, each a count
-     * of microseconds from the Unix epoch (MobilityDB doc/specs/meos-bindings-algebra.md, 5.1 and
-     * 5.2). Each takes and answers a raw count, so its cast calls the native function itself: the
-     * public wrapper of one takes the host type and would convert it through the cast again.
-     */
-    private static final String[][] TIME_CASTS = {
-            {"timestamptzToUnixUs", "timestamptz_to_unix_us"},
-            {"unixUsToTimestamptz", "unix_us_to_timestamptz"},
-            {"timestampToUnixUs", "timestamp_to_unix_us"},
-            {"unixUsToTimestamp", "unix_us_to_timestamp"},
-    };
-
-    /** The MEOS reader of a timestamptz, whose public wrapper answers the host type. */
-    private static final String TIMESTAMPTZ_READER = "timestamptz_in";
-
-    /**
-     * Generates the native calls of the time casts {@code MeosConvert} makes, each
-     * raising the MEOS error of its function. A cast whose function the catalog lacks is not
-     * generated, and the converter calling it does not compile: a binding converts its time types
-     * only through MEOS.
-     */
-    private String generateTimeCasts(List<FunctionDef> functions, int partSize) {
-        StringBuilder sb = new StringBuilder();
-        for (String[] cast : TIME_CASTS) {
-            int index = -1;
-            for (int i = 0; i < functions.size(); i++) {
-                if (functions.get(i).name.equals(cast[1])) {
-                    index = i;
-                    break;
-                }
-            }
-            if (index < 0) {
-                continue;
-            }
-            char part = (char) ('a' + Math.min(index / partSize, PART_COUNT - 1));
-            sb.append("\t/** The count ").append(cast[1]).append(" answers, or its MEOS error */\n");
-            sb.append("\tpublic static long ").append(cast[0]).append("(long _value) {\n");
-            sb.append("\t\t").append(GUARD_CALL).append("\n");
-            sb.append("\t\tlong _result = _meos_").append(part).append(".").append(cast[1])
-                    .append("(_value);\n");
-            sb.append("\t\tMeosErrorHandler.checkError();\n");
-            sb.append("\t\treturn _result;\n");
-            sb.append("\t}\n\n");
-        }
-        for (int i = 0; i < functions.size(); i++) {
-            if (functions.get(i).name.equals(TIMESTAMPTZ_READER)) {
-                char part = (char) ('a' + Math.min(i / partSize, PART_COUNT - 1));
-                sb.append("\t/** The TimestampTz ").append(TIMESTAMPTZ_READER)
-                        .append(" reads, the infinities no host type holds included, or its MEOS error */\n");
-                sb.append("\tpublic static long timestamptzIn(String _str, int _typmod) {\n");
-                sb.append("\t\t").append(GUARD_CALL).append("\n");
-                sb.append("\t\tlong _result = _meos_").append(part).append(".").append(TIMESTAMPTZ_READER)
-                        .append("(_str, _typmod);\n");
-                sb.append("\t\tMeosErrorHandler.checkError();\n");
-                sb.append("\t\treturn _result;\n");
-                sb.append("\t}\n\n");
-            }
-        }
-        return sb.toString();
-    }
-
     // ---- Static wrapper methods ---------------------------------------------
 
     /**
      * Generates a public static wrapper that:
-     *   1. Accepts user-friendly types (OffsetDateTime for TimestampTz)
-     *   2. Converts them to the low-level type expected by the interface
-     *   3. Calls the interface method
-     *   4. Converts the return value back to the user-friendly type if needed
-     *   5. Checks for MEOS errors
+     *   1. Takes and answers the types of the interface
+     *   2. Calls the interface method
+     *   3. Checks for MEOS errors
      *
-     * A function taking a timestamp has a form over the TimestampTz and Timestamp of MEOS, the
-     * long the interface takes, and one over the host types mapCTypeToJavaWrapper() states
-     * (#generateHostTimeForm). One only answering a timestamp answers the host type:
-     *
-     *   return MeosConvert.toOffsetDateTime(_result); // return → date
+     * A TimestampTz and a Timestamp are the long of MEOS, as a DateADT is its int; the generated
+     * MeosConvert casts each to its java.time type.
      */
     // An out-param (shape.outParams) plays one of two ROLES, read from its C type, not its
     // spelling: a size_t* out-param is the throwaway byte-count of the *_as_hexwkb/_as_wkb
@@ -1808,35 +1705,6 @@ public class FunctionsGenerator {
     private static boolean isByteInput(List<ParamDef> ps, int i) {
         return i + 1 < ps.size() && !ps.get(i).out() && isByteCType(ps.get(i).cType())
                 && ps.get(i + 1).cType().replace("const ", "").trim().equals("size_t");
-    }
-
-    /**
-     * The form of a function taking a timestamp over the host types: each OffsetDateTime or
-     * LocalDateTime is cast by MeosConvert and handed to the form over the MEOS types, whose
-     * timestamp is cast back.
-     */
-    private String generateHostTimeForm(FunctionDef fn, List<WrapperParam> wparams, String returnType) {
-        StringBuilder sb = new StringBuilder();
-        StringJoiner args = new StringJoiner(", ");
-        sb.append("\t@SuppressWarnings(\"unused\")\n");
-        sb.append("\tpublic static ").append(returnType).append(" ").append(fn.name).append("(")
-                .append(buildWrapperParamList(wparams)).append(") {\n");
-        for (WrapperParam wp : wparams) {
-            if (wp.needsConversion()) {
-                sb.append("\t\tvar ").append(wp.name()).append("_new = MeosConvert.")
-                        .append(wp.wrapperType().equals("OffsetDateTime") ? "toTimestampTz(" : "toTimestamp(")
-                        .append(wp.name()).append(");\n");
-            }
-            args.add(wp.needsConversion() ? wp.name() + "_new" : wp.name());
-        }
-        String call = fn.name + "(" + args + ")";
-        sb.append("\t\t").append(switch (returnType) {
-            case "void"           -> call;
-            case "OffsetDateTime" -> "return MeosConvert.toOffsetDateTime(" + call + ")";
-            case "LocalDateTime"  -> "return MeosConvert.toLocalDateTime(" + call + ")";
-            default               -> "return " + call;
-        }).append(";\n");
-        return sb.append("\t}\n").toString();
     }
 
     private String generateStaticMethod(FunctionDef fn, int partIndex) {
@@ -1899,7 +1767,7 @@ public class FunctionsGenerator {
             }
             if (isByteInput(fn.params, i)) {
                 // one byte[] stands for the buffer and its length, which is hidden
-                wparams.add(new WrapperParam(p.name, "byte[]", p.javaType, false));
+                wparams.add(new WrapperParam(p.name, "byte[]", p.javaType));
                 byteInputs.add(p.name);
                 i++;
                 continue;
@@ -1912,9 +1780,7 @@ public class FunctionsGenerator {
                 hasInternalResult = true;
                 continue; // hide from signature; allocated below
             }
-            String wrapperType = mapCTypeToJavaWrapper(p.cType);
-            boolean needsConversion = isTemporalCType(p.cType);
-            wparams.add(new WrapperParam(p.name, wrapperType, p.javaType, needsConversion));
+            wparams.add(new WrapperParam(p.name, mapCTypeToJava(p.cType), p.javaType));
         }
 
         // --- Determine wrapper return type ---
@@ -1926,19 +1792,7 @@ public class FunctionsGenerator {
         String wrapperReturnType = isBoolResultPattern
                 ? "Pointer"
                 : isStructResult ? resultStructClass
-                : isByteResult ? "byte[]" : mapCTypeToJavaWrapper(fn.retCType);
-
-        // A function taking a timestamp has two forms: the one taking and answering the TimestampTz
-        // and the Timestamp of MEOS, which calls MEOS, and the one taking and answering their host
-        // types, which casts them and calls the first.
-        if (wparams.stream().anyMatch(WrapperParam::needsConversion)) {
-            sb.append(generateHostTimeForm(fn, wparams, wrapperReturnType)).append("\n");
-            wparams.replaceAll(wp -> wp.needsConversion()
-                    ? new WrapperParam(wp.name(), wp.interfaceType(), wp.interfaceType(), false) : wp);
-            if (isTemporalCType(fn.retCType) && !isBoolResultPattern) {
-                wrapperReturnType = mapCTypeToJava(fn.retCType);
-            }
-        }
+                : isByteResult ? "byte[]" : mapCTypeToJava(fn.retCType);
 
         // A callback MEOS keeps for later calls is held in a static field the wrapper fills
         // before handing it over, so it stays reachable for as long as MEOS can call it.
@@ -2118,12 +1972,7 @@ public class FunctionsGenerator {
             sb.append("\t\tvar _result = ").append(call).append("\n").append(fence);
             sb.append("\t\tMeosErrorHandler.checkError();\n");
 
-            // Convert long result back to OffsetDateTime/LocalDateTime.
-            if (wrapperReturnType.equals("OffsetDateTime")) {
-                sb.append("\t\treturn MeosConvert.toOffsetDateTime(_result);\n");
-            } else if (wrapperReturnType.equals("LocalDateTime")) {
-                sb.append("\t\treturn MeosConvert.toLocalDateTime(_result);\n");
-            } else if (wrapperReturnType.equals("boolean") && isBoolReturn(fn.retCType)) {
+            if (wrapperReturnType.equals("boolean") && isBoolReturn(fn.retCType)) {
                 // the interface hands back the byte the ABI defines (see the interface emit)
                 sb.append("\t\treturn _result != 0;\n");
             } else if (releaseOf.containsKey(fn.name) && wrapperReturnType.equals("Pointer")) {
@@ -2164,7 +2013,7 @@ public class FunctionsGenerator {
     }
 
     /**
-     * Wrapper-level param list: uses the user-friendly type (OffsetDateTime etc.).
+     * Wrapper-level param list: a byte buffer and its length are one byte[].
      */
     private String buildWrapperParamList(List<WrapperParam> params) {
         if (params.isEmpty()) return "";
@@ -2189,7 +2038,7 @@ public class FunctionsGenerator {
     private record ParamDef(String name, String javaType, String cType, boolean out) {}
 
     // New record for wrapper-layer parameter info.
-    private record WrapperParam(String name, String wrapperType, String interfaceType, boolean needsConversion) {}
+    private record WrapperParam(String name, String wrapperType, String interfaceType) {}
 
     // One field of a struct the catalog declares: its name and its C type.
     private record StructField(String name, String cType) {}

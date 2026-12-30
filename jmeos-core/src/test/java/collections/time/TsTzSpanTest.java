@@ -286,7 +286,7 @@ class TsTzSpanTest {
 
 	/** The timestamptz MEOS reads from a text. */
 	private static OffsetDateTime timestamptz(String text) {
-		return GeneratedFunctions.timestamptz_in(text, -1);
+		return functions.MeosConvert.toOffsetDateTime(GeneratedFunctions.timestamptz_in(text, -1));
 	}
 
 

@@ -2093,7 +2093,9 @@ public class ObjectClassGenerator {
             case "float" -> "Float";
             default -> java;
         } : java;
-        return new String[] {box, "        return " + invoke + ";\n"};
+        String value = retC.equals("TimestampTz")
+                ? "functions.MeosConvert.toOffsetDateTime(" + invoke + ")" : invoke;
+        return new String[] {box, "        return " + value + ";\n"};
     }
 
     /**
@@ -2562,9 +2564,9 @@ public class ObjectClassGenerator {
     }
 
     /**
-     * The Java return type of the {@code GeneratedFunctions} wrapper for a scalar/string/timestamp
-     * return, matching {@code FunctionsGenerator.mapCTypeToJavaWrapper}, or {@code null} if the return
-     * is not one this slice returns directly.
+     * The Java type a method answers for a scalar, a string or a timestamp, or {@code null} if the
+     * return is not one this slice returns directly. A {@code TimestampTz} is answered as the
+     * {@code OffsetDateTime} MeosConvert casts it to.
      */
     static String scalarReturn(String retC) {
         return switch (retC) {
@@ -2581,10 +2583,10 @@ public class ObjectClassGenerator {
     }
 
     /**
-     * How to marshal one argument that is no object of the type layer, or {@code null}: a scalar and a
-     * {@code TimestampTz} pass straight through (the wrapper takes the primitive resp. the
-     * {@code OffsetDateTime}), a raw byte buffer as its pointer, an {@code Interval *} as the
-     * {@code Duration} the flat layer's helpers convert, a string as itself.
+     * How to marshal one argument that is no object of the type layer, or {@code null}: a scalar
+     * passes straight through, a raw byte buffer as its pointer, a {@code TimestampTz} as the
+     * {@code OffsetDateTime} and an {@code Interval *} as the {@code Duration} MeosConvert casts,
+     * a string as itself.
      */
     static Arg marshalArg(String pC, String name, String fnName) {
         String scalar = switch (pC) {
@@ -2606,7 +2608,8 @@ public class ObjectClassGenerator {
             case "uint8_t *"   -> new Arg("Pointer", name, name);
             case "Interval *"  -> new Arg("java.time.Duration", name,
                     "functions.MeosConvert.toInterval(" + name + ")");
-            case "TimestampTz" -> new Arg("java.time.OffsetDateTime", name, name);
+            case "TimestampTz" -> new Arg("java.time.OffsetDateTime", name,
+                    "functions.MeosConvert.toTimestampTz(" + name + ")");
             case "char *"      -> new Arg("String", name, name);
             default            -> null;
         };
