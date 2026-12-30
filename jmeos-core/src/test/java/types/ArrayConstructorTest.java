@@ -29,9 +29,11 @@ import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * The constructors ObjectClassGenerator generates over a C array build from Java arrays and lists
@@ -86,5 +88,28 @@ public class ArrayConstructorTest {
         CBuffer b = CBuffer.fromText("Cbuffer(Point(2 2),0.5)");
         assertEquals(CBufferSet.fromText("{\"Cbuffer(Point(1 1),0.5)\", \"Cbuffer(Point(2 2),0.5)\"}").toString(),
                 CBufferSet.make(List.of(a, b)).toString());
+    }
+
+    /** A null element raises the error of MobilityDB for a text, a time and an object alike. */
+    @Test
+    void nullElementIsRefused() {
+        CBuffer a = CBuffer.fromText("Cbuffer(Point(1 1),0.5)");
+        for (org.junit.jupiter.api.function.Executable make : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> TextSet.make(Arrays.asList("a", null)),
+                () -> TsTzSet.make(Arrays.asList(T1, null)),
+                () -> CBufferSet.make(Arrays.asList(a, null)),
+                () -> Jsonb.makeTwoArg(Arrays.asList("a", null), Arrays.asList("1", "2")))) {
+            assertEquals("null array element not allowed in this context",
+                    assertThrows(IllegalArgumentException.class, make).getMessage());
+        }
+    }
+
+    /** A null value of a JSON object is the JSON null, and a null key to delete names none. */
+    @Test
+    void nullElementMeosReads() {
+        Jsonb made = Jsonb.makeTwoArg(Arrays.asList("a", "b"), Arrays.asList("1", null));
+        assertEquals(Jsonb.fromText("{\"a\": \"1\", \"b\": null}").toString(), made.toString());
+        assertEquals(Jsonb.fromText("{\"b\": null}").toString(),
+                made.deleteArray(Arrays.asList("a", null)).toString());
     }
 }

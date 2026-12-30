@@ -1221,9 +1221,10 @@ def _array_arg(m, elem, a, p, jt, name, temps):
         temps.append((t, f'{name}, {cls}::decode, {lay[0]}', 'structs'))
         return f'{cls}[]', t
     # A text array reaches MEOS as the C array of the text values text_in builds (text **),
-    # each released after the call as a text argument is (#_arg).
+    # each released after the call as a text argument is (#_arg).  A null element is the
+    # NULL pointer where the catalog states the parameter reads one, and raises elsewhere.
     if elem == 'text' and c == 'text **' and 'text_in' in m.jmeos:
-        temps.append((t, name, 'texts'))
+        temps.append((t, name, 'nullableTexts' if p.get('nullableElements') else 'texts'))
         return 'String[]', t
     # A cell travels by value, so an array of cells is the contiguous 64-bit integers MEOS
     # reads (uint64_t *), each the integer a cell argument passes (#_arg).
@@ -1411,6 +1412,7 @@ def _emit_eval(ov, defaults=None):
         for t, e, kind in temps:
             v = {'value': f'_in.value({e})', 'values': f'_in.values({e})',
                  'structs': f'_in.structs({e})', 'texts': f'_in.texts({e})',
+                 'nullableTexts': f'_in.nullableTexts({e})',
                  'buffer': f'_in.hold({e})'}[kind]
             L.append(f'            Pointer {t} = {v};')
         L += [f'            {s}' for s in body]
@@ -2610,20 +2612,30 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
             return b;
         }
 
-        /** The values decoded one by one by dec into the C array of pointers MEOS reads.  A
-         * null element raises, as it does in PostgreSQL. */
         /** The texts of a SQL text[] as the C array of the text values text_in builds, each
          * kept for release as {@link #values} keeps the values it decodes.  A null element
          * raises, as it does in PostgreSQL. */
         public Pointer texts(String[] ts) {
+            for (int i = 0; i < ts.length; i++) {
+                element(ts, i);
+            }
+            return nullableTexts(ts);
+        }
+
+        /** The texts of a SQL text[] as #texts passes them, a null element being the NULL
+         * pointer of a function that reads one. */
+        public Pointer nullableTexts(String[] ts) {
             int w = RUNTIME.addressSize();
             Pointer b = hold(buffer(ts.length, w));
             for (int i = 0; i < ts.length; i++) {
-                b.putPointer((long) i * w, value(GeneratedFunctions.text_in(element(ts, i))));
+                b.putPointer((long) i * w,
+                    ts[i] == null ? null : value(GeneratedFunctions.text_in(ts[i])));
             }
             return b;
         }
 
+        /** The values decoded one by one by dec into the C array of pointers MEOS reads.  A
+         * null element raises, as it does in PostgreSQL. */
         public <V extends MeosValue> Pointer values(V[] vs,
                 java.util.function.Function<V, Pointer> dec) {
             int w = RUNTIME.addressSize();

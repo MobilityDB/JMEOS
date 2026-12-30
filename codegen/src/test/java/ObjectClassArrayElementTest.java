@@ -109,19 +109,19 @@ class ObjectClassArrayElementTest {
     @Test
     void aTimestampArrayIsAListOfOffsetDateTimes() {
         assertTrue(box.contains("public static Box makeTimes(java.util.List<java.time.OffsetDateTime> values) {"), box);
-        assertTrue(box.contains("functions.MeosConvert.toTimestampTz(values.get(_i))"), box);
+        assertTrue(box.contains("functions.MeosConvert.toTimestampTz(functions.MeosConvert.element(values.get(_i)))"), box);
         assertTrue(box.contains("(values == null ? 0 : values.size())"), box);
     }
 
     @Test
     void anArrayOfCellsIsAListOfTheirRecords() {
         assertTrue(box.contains("public static Box makeCells(java.util.List<Cell> values) {"), box);
-        assertTrue(box.contains("_values.putLong((long) _i * Long.BYTES, values.get(_i).value());"), box);
+        assertTrue(box.contains("_values.putLong((long) _i * Long.BYTES, functions.MeosConvert.element(values.get(_i)).value());"), box);
     }
 
     @Test
     void anArrayOfATaggedStructIsCopiedAtItsSize() {
         assertTrue(box.contains("public static Box makeDiscs(java.util.List<? extends Disc> values) {"), box);
-        assertTrue(box.contains("values.get(_i).getInner().get(0, _bytes, 0, 16);"), box);
+        assertTrue(box.contains("functions.MeosConvert.element(values.get(_i)).getInner().get(0, _bytes, 0, 16);"), box);
     }
 }
