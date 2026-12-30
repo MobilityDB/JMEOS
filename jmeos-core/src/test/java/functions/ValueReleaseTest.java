@@ -119,4 +119,35 @@ class ValueReleaseTest {
         collect(ref);
         assertEquals("{[1, 4)}", GeneratedFunctions.spanset_out(union, 15));
     }
+
+    /** The append of an instant to a sequence of floats, expanding it or not. */
+    private static Pointer append(Pointer seq, String inst, boolean expand) {
+        return GeneratedFunctions.temporal_append_tinstant(seq, GeneratedFunctions.tfloat_in(inst),
+                GeneratedFunctions.interptype_from_string("linear"), 0.0, null, expand);
+    }
+
+    @Test
+    @DisplayName("an append takes its sequence over when it expands it, and leaves it to Java otherwise")
+    void appendTakesOverTheSequenceItExpands() throws Exception {
+        for (boolean expand : new boolean[] {false, true}) {
+            Pointer seq = GeneratedFunctions.tfloat_in("[1@2001-01-01, 2@2001-01-02]");
+            Object release = owned().get(seq.address());
+            Pointer longer = append(seq, "3@2001-01-04", expand);
+            assertEquals("[1@2001-01-01 00:00:00+00, 2@2001-01-02 00:00:00+00, 3@2001-01-04 00:00:00+00]",
+                    GeneratedFunctions.temporal_out(longer, 15));
+            // MEOS may answer at the address it freed, so the release, not the address, is compared
+            assertEquals(!expand, owned().containsValue(release), "expand " + expand);
+            assertTrue(owned().containsKey(longer.address()), "the result is not owned by Java");
+        }
+    }
+
+    @Test
+    @DisplayName("an append that fails leaves its sequence to Java")
+    void failedAppendLeavesTheSequence() throws Exception {
+        Pointer seq = GeneratedFunctions.tfloat_in("[1@2001-01-01, 2@2001-01-02]");
+        Object release = owned().get(seq.address());
+        assertThrows(RuntimeException.class, () -> append(seq, "3@2000-01-01", true));
+        assertSame(release, owned().get(seq.address()), "the sequence is no longer released by Java");
+        assertEquals("[1@2001-01-01 00:00:00+00, 2@2001-01-02 00:00:00+00]", GeneratedFunctions.temporal_out(seq, 15));
+    }
 }
