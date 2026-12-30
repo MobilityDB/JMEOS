@@ -67,6 +67,11 @@ class ObjectClassMembersTest {
                  "{\"inputArrays\": [{\"param\": \"tags\", \"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
                  + " \"element\": {\"c\": \"text *\", \"canonical\": \"text *\"}}]}",
                  param("w", "const struct Widget *"), param("tags", "text **"), param("count", "int")) + ", "
+            + fn("widget_untag", "struct Widget *",
+                 "{\"inputArrays\": [{\"param\": \"tags\", \"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
+                 + " \"element\": {\"c\": \"text *\", \"canonical\": \"text *\"}}]}",
+                 param("w", "const struct Widget *"),
+                 param("tags", "text **").replace("}", ", \"nullableElements\": true}"), param("count", "int")) + ", "
             + fn("widget_merge", "struct Widget *",
                  "{\"inputArrays\": [{\"param\": \"ws\", \"lengthFrom\": {\"kind\": \"param\", \"name\": \"count\"},"
                  + " \"element\": {\"c\": \"const struct Widget *\", \"canonical\": \"const struct Widget *\"}}]}",
@@ -109,6 +114,7 @@ class ObjectClassMembersTest {
             + " {\"function\": \"widget_sum\", \"ooName\": \"sum\"},"
             + " {\"function\": \"widget_part_n\", \"ooName\": \"partN\"},"
             + " {\"function\": \"widget_tag\", \"ooName\": \"tag\"},"
+            + " {\"function\": \"widget_untag\", \"ooName\": \"untag\"},"
             + " {\"function\": \"widget_over\", \"ooName\": \"over\"},"
             + " {\"function\": \"widget_merge\", \"ooName\": \"merge\"},"
             + " {\"function\": \"widget_parts\", \"ooName\": \"parts\"},"
@@ -180,15 +186,24 @@ class ObjectClassMembersTest {
     @Test
     void anArrayTheCatalogStatesIsAListWhoseSizeIsItsCount() {
         assertTrue(widget.contains("public Widget tag(java.util.List<String> tags) {"), widget);
-        assertTrue(widget.contains("GeneratedFunctions.cstring_to_text(tags.get(_i))"), widget);
+        assertTrue(widget.contains("GeneratedFunctions.cstring_to_text(functions.MeosConvert.element(tags.get(_i)))"), widget);
         assertTrue(widget.contains("(tags == null ? 0 : tags.size())"), widget);
+    }
+
+    @Test
+    void aNullElementIsPassedWhereTheCatalogStatesOneIsRead() {
+        // As #anArrayTheCatalogStatesIsAListWhoseSizeIsItsCount, over a parameter stating
+        // nullableElements: a null text is the NULL pointer, which the other list refuses.
+        assertTrue(widget.contains("public Widget untag(java.util.List<String> tags) {"), widget);
+        assertTrue(widget.contains("_tagsTexts[_i] = tags.get(_i) == null ? null"
+                + " : GeneratedFunctions.cstring_to_text(tags.get(_i));"), widget);
     }
 
     @Test
     void theTextsOfAListStayReachableUntilTheCallReturns() {
         // A C array holds the addresses of the texts only: the cleaner of a text collected before
         // the call returns would release what MEOS reads.
-        assertTrue(widget.contains("_tagsTexts[_i] = GeneratedFunctions.cstring_to_text(tags.get(_i));"), widget);
+        assertTrue(widget.contains("_tagsTexts[_i] = GeneratedFunctions.cstring_to_text(functions.MeosConvert.element(tags.get(_i)));"), widget);
         assertTrue(widget.contains("_tags.putPointer((long) _i * Long.BYTES, _tagsTexts[_i]);"), widget);
         assertTrue(widget.contains("} finally {\n            java.lang.ref.Reference.reachabilityFence(_tagsTexts);"),
                 widget);
@@ -199,7 +214,7 @@ class ObjectClassMembersTest {
         // As #theTextsOfAListStayReachableUntilTheCallReturns: each object owns the value whose
         // address the C array holds.
         assertTrue(widget.contains("public Widget merge(java.util.List<Widget> ws) {"), widget);
-        assertTrue(widget.contains("_ws.putPointer((long) _i * Long.BYTES, ws.get(_i).getInner());"), widget);
+        assertTrue(widget.contains("_ws.putPointer((long) _i * Long.BYTES, functions.MeosConvert.element(ws.get(_i)).getInner());"), widget);
         assertTrue(widget.contains("} finally {\n            java.lang.ref.Reference.reachabilityFence(ws);"),
                 widget);
     }
@@ -209,7 +224,7 @@ class ObjectClassMembersTest {
         // As #anArrayTheCatalogStatesIsAListWhoseSizeIsItsCount, over a struct of two doubles.
         assertTrue(widget.contains(
                 "public Widget over(java.util.List<? extends Span> spans) {"), widget);
-        assertTrue(widget.contains("spans.get(_i).getInner().get(0, _bytes, 0, 16);"), widget);
+        assertTrue(widget.contains("functions.MeosConvert.element(spans.get(_i)).getInner().get(0, _bytes, 0, 16);"), widget);
         assertTrue(widget.contains("_spans.put((long) _i * 16, _bytes, 0, 16);"), widget);
     }
 

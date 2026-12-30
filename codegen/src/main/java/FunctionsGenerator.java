@@ -1071,6 +1071,14 @@ public class FunctionsGenerator {
             	private MeosConvert() {
             	}
 
+            	/** An element of an array MEOS reads, which holds no NULL one, as in MobilityDB. */
+            	public static <T> T element(T value) {
+            		if (value == null) {
+            			throw new IllegalArgumentException("null array element not allowed in this context");
+            		}
+            		return value;
+            	}
+
             	/** The whole microseconds of a count of nanoseconds, which must hold no fraction of one. */
             	private static long wholeMicros(long nanos, Object value) {
             		if (nanos % NANOS_PER_MICRO != 0) {

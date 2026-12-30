@@ -836,30 +836,35 @@ public class ObjectClassGenerator {
                 String held = heldClass(elem, generated);
                 String buf = "_" + name;
                 String fill;
+                // A null element raises, as it does in MobilityDB, but in an array of texts whose
+                // parameter the catalog states reads a NULL one (nullableElements)
+                String item = "functions.MeosConvert.element(" + name + ".get(_i))";
                 if (elem.replace("const ", "").trim().equals("text *")) {
                     // Each text is a value the wrapper builds and Java owns
                     String texts = buf + "Texts";
                     args.add(new Arg("java.util.List<String>", name, buf));
                     prelude.append("        Pointer[] ").append(texts).append(" = ").append(name)
                            .append(" == null ? null : new Pointer[").append(name).append(".size()];\n");
-                    fill = texts + "[_i] = GeneratedFunctions.cstring_to_text(" + name + ".get(_i));\n"
+                    fill = texts + "[_i] = " + (p.path("nullableElements").asBoolean()
+                            ? name + ".get(_i) == null ? null : GeneratedFunctions.cstring_to_text(" + name + ".get(_i))"
+                            : "GeneratedFunctions.cstring_to_text(" + item + ")") + ";\n"
                             + "                " + buf + ".putPointer((long) _i * Long.BYTES, " + texts + "[_i]);";
                     kept.add(texts);
                 } else if (held != null) {
                     // Each element owns its value, which the list keeps
                     args.add(new Arg("java.util.List<" + held + ">", name, buf));
-                    fill = buf + ".putPointer((long) _i * Long.BYTES, " + name + ".get(_i).getInner());";
+                    fill = buf + ".putPointer((long) _i * Long.BYTES, " + item + ".getInner());";
                     kept.add(name);
                 } else if (valueJava.getOrDefault(valueClass.get(p.path("typedef").asText("")), "").equals("long")) {
                     // A cell the class holds by value (an H3 index, a quadbin) is its 64-bit value
                     String vc = valueClass.get(p.path("typedef").asText(""));
                     args.add(new Arg("java.util.List<" + vc + ">", name, buf));
-                    fill = buf + ".putLong((long) _i * Long.BYTES, " + name + ".get(_i).value());";
+                    fill = buf + ".putLong((long) _i * Long.BYTES, " + item + ".value());";
                 } else if (elem.equals("TimestampTz")) {
                     // As #arrayElement reads a timestamp back, through MeosConvert
                     args.add(new Arg("java.util.List<java.time.OffsetDateTime>", name, buf));
                     fill = buf + ".putLong((long) _i * Long.BYTES, functions.MeosConvert.toTimestampTz("
-                            + name + ".get(_i)));";
+                            + item + "));";
                 } else if (isJavaArray(params, arrays.get(pname)) && !elem.equals("bool")) {
                     // As #arrayElement reads them back: a date is its int, a 64-bit integer its long
                     String jt = elem.equals("double") ? "double" : elem.matches("int64_t|uint64_t") ? "long" : "int";
@@ -881,7 +886,7 @@ public class ObjectClassGenerator {
                     // ObjectLayerGenerator#structSize reads an array of spans back.
                     Arg e = structElement(elem, f.path("name").asText(), generated);
                     int stride = structSize(root, structName(elem));
-                    String expr = e.callExpr().replace("_e", name + ".get(_i)");
+                    String expr = e.callExpr().replace("_e", item);
                     args.add(new Arg("java.util.List<? extends " + e.javaType() + ">",
                             name, buf));
                     prelude.append("        Pointer ").append(buf).append(" = null;\n")
@@ -1080,7 +1085,7 @@ public class ObjectClassGenerator {
         boolean flags = layout.has("nulls");
         boolean bool = type.equals("Boolean");
         String absent = flags ? (bool ? "false" : "0") : layout.path("nullElement").asText(null);
-        String value = absent == null ? "java.util.Objects.requireNonNull(_e)" : "(_e == null ? " + absent + " : _e)";
+        String value = absent == null ? "functions.MeosConvert.element(_e)" : "(_e == null ? " + absent + " : _e)";
         String alloc = " = jnr.ffi.Memory.allocateDirect(jnr.ffi.Runtime.getSystemRuntime(), " + rows + " * " + cols;
         return "        int " + rows + " = " + name + " == null ? 0 : " + name + ".length;\n"
                 + "        int " + cols + " = " + rows + " == 0 ? 0 : " + name + "[0].length;\n"
@@ -1935,7 +1940,8 @@ public class ObjectClassGenerator {
           .append("java.util.List<Pointer> _texts) {\n")
           .append("        Pointer _b = jnr.ffi.Memory.allocateDirect(jnr.ffi.Runtime.getSystemRuntime(), ")
           .append("Math.max(1, _values.size()) * ").append(size).append(", true);\n")
-          .append("        long _at = 0;\n        for (").append(name).append(" _e : _values) {\n").append(writes)
+          .append("        long _at = 0;\n        for (").append(name).append(" _v : _values) {\n")
+          .append("            ").append(name).append(" _e = functions.MeosConvert.element(_v);\n").append(writes)
           .append("            _at += ").append(size).append(";\n        }\n        return _b;\n    }\n");
         if (texts) {
             sb.append("""

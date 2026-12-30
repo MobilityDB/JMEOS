@@ -39,8 +39,10 @@ import static org.junit.jupiter.api.Assertions.*;
  * and Spark SQL surfaces of tools/codegen_jvm.py (#_emit_eval there): a NULL argument is passed
  * to MEOS as NULL,
  * as MobilityDB's wrapper passes the value of jsonbSetLax, while any other NULL argument
- * answers NULL. The generators run over a catalog of two functions, as JvmPresenceFlagTest
- * runs them, so no jar and no libmeos.
+ * answers NULL. An array of texts whose elements the catalog states may be NULL
+ * (`nullableElements`) is gathered with its NULL elements, and any other one refuses them. The
+ * generators run over a catalog of four functions, as JvmPresenceFlagTest runs them, so no jar and
+ * no libmeos.
  */
 class JvmNullableArgumentTest {
 
@@ -59,12 +61,26 @@ class JvmNullableArgumentTest {
         "                       {'name': 'd', 'cType': ptr, 'canonical': ptr}],",
         "            'shape': {'nullable': ['d']} if nullable else {},",
         "            'sqlSignatures': [{'args': ['integer', 'interval'], 'ret': 'bigint'}]}",
+        "def keys(name, elements):",
+        "    texts = {'name': 'keys', 'cType': 'text **', 'canonical': 'text **'}",
+        "    return {'name': name, 'file': 'meos.h', 'api': 'public', 'sqlfn': name,",
+        "            'returnType': {'c': 'int64_t', 'canonical': 'int64_t'},",
+        "            'params': [dict(texts, nullableElements=True) if elements else texts,",
+        "                       {'name': 'count', 'cType': 'int', 'canonical': 'int'}],",
+        "            'shape': {'inputArrays': [{'param': 'keys',",
+        "                'lengthFrom': {'kind': 'param', 'name': 'count'},",
+        "                'element': {'c': 'text *', 'canonical': 'text *'}}]},",
+        "            'sqlSignatures': [{'args': ['text[]'], 'ret': 'bigint'}]}",
         "cat = {'functions': [fn('shift', 'const Interval *', True),",
-        "                     fn('shiftnn', 'const Interval *', False)],",
+        "                     fn('shiftnn', 'const Interval *', False),",
+        "                     keys('drop', True), keys('dropnn', False)],",
         "       'typeEncodings': {}, 'structs': [], 'objectModel': {'classes': {}},",
         "       'enums': [], 'macros': []}",
         "jar = {n: {'ret': 'long', 'arg_types': ['int', 'jnr.ffi.Pointer']}",
         "       for n in ('shift', 'shiftnn')}",
+        "jar.update({n: {'ret': 'long', 'arg_types': ['jnr.ffi.Pointer', 'int']}",
+        "            for n in ('drop', 'dropnn')})",
+        "jar['text_in'] = {'ret': 'jnr.ffi.Pointer', 'arg_types': ['java.lang.String']}",
         "out = {}",
         "for engine, m in (('flink', g.SqlModel(cat, jar)),",
         "                  ('spark-sql', g.SqlModel(cat, jar, g.SPARK_SQL_PKG, 'spark'))):",
@@ -112,6 +128,16 @@ class JvmNullableArgumentTest {
                 engine + "\n" + code);
             assertTrue(code.contains("Pointer _p0 = MeosSqlRuntime.interval(a1);"),
                 engine + "\n" + code);
+        }
+    }
+
+    @Test
+    void anArrayOfNullableElementsIsGatheredWithItsNullElements() {
+        for (String engine : new String[] {"flink", "spark-sql"}) {
+            String code = results.get(engine).get("drop").asText();
+            assertTrue(code.contains("Pointer _p0 = _in.nullableTexts(a0);"), engine + "\n" + code);
+            String other = results.get(engine).get("dropnn").asText();
+            assertTrue(other.contains("Pointer _p0 = _in.texts(a0);"), engine + "\n" + other);
         }
     }
 }

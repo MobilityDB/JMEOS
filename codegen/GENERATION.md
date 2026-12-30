@@ -72,6 +72,9 @@ writes it, and how JMEOS and the JVM engines built on it meet each part of it.
    A member of a function writing several values answers the record the catalog states for it
    (`objectModel.records`): the `next` of an index cursor an `IndexNeighbor`, `null` at the end of
    the walk, and `minimumBoundingRadius` of `Geometry` a `BoundingCircle`.
+   A null element of a list raises "null array element not allowed in this context", as in
+   MobilityDB, but in a list of texts whose NULL elements MEOS reads (`nullableElements`): the null
+   values of `Jsonb.makeTwoArg(keys, values)` are the JSON null.
 
 ## What is written by hand
 
