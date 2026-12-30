@@ -87,6 +87,12 @@ public class FunctionsGenerator {
     /** The arguments each wrapper hands over to MEOS, which frees them or replaces them by its result. */
     private final Map<String, List<String>> consumedOf = new HashMap<>();
     /**
+     * Function -> the arguments a call hands over only when a bool parameter is true and the call
+     * succeeds, each with that parameter ({@code params[].ownershipWhen}): an append takes its
+     * sequence over when it expands it.
+     */
+    private final Map<String, Map<String, String>> consumedWhenOf = new HashMap<>();
+    /**
      * Function -> the arguments its result reads until it is released
      * ({@code params[].ownership} borrowed: the cursor rtree_nn_cursor_open answers reads its
      * tree), which the release of the result holds ({@code _own}), the twin of {@link #consumedOf}.
@@ -353,7 +359,7 @@ public class FunctionsGenerator {
     }
 
     /**
-     * Fills {@link #releaseOf} and {@link #consumedOf} from the ownership the catalog states
+     * Fills {@link #releaseOf}, {@link #consumedOf} and {@link #consumedWhenOf} from the ownership the catalog states
      * (MEOS-API parser/ownership.py), as PyMEOS-CFFI's result_release reads it: a result the
      * caller owns is released by its {@code release}, the function releasing it whole, and a
      * result stating none (a skip list, a raster, an array read as views into it) is not
@@ -370,10 +376,14 @@ public class FunctionsGenerator {
         for (FunctionDef def : functions) {
             JsonNode fn = entries.get(def.name());
             List<String> consumed = new ArrayList<>();
+            Map<String, String> consumedWhen = new java.util.LinkedHashMap<>();
             List<String> kept = new ArrayList<>();
             for (JsonNode p : fn.path("params")) {
                 String own = p.path("ownership").asText("");
-                if (own.equals("freed") || own.equals("replaced")) {
+                String when = p.path("ownershipWhen").asText("");
+                if ((own.equals("freed") || own.equals("replaced")) && !when.isEmpty()) {
+                    consumedWhen.put(sanitizeParamName(p.path("name").asText()), sanitizeParamName(when));
+                } else if (own.equals("freed") || own.equals("replaced")) {
                     consumed.add(sanitizeParamName(p.path("name").asText()));
                 } else if (own.equals("borrowed")) {
                     kept.add(sanitizeParamName(p.path("name").asText()));
@@ -381,6 +391,9 @@ public class FunctionsGenerator {
             }
             if (!consumed.isEmpty()) {
                 consumedOf.put(def.name(), consumed);
+            }
+            if (!consumedWhen.isEmpty()) {
+                consumedWhenOf.put(def.name(), consumedWhen);
             }
             if (!kept.isEmpty()) {
                 keptOf.put(def.name(), kept);
@@ -1575,6 +1588,20 @@ public class FunctionsGenerator {
                 \t}
 
                 \t/**
+                \t * Hand a value to a call that takes it over only when it succeeds: its release, which
+                \t * does not run during the call, or null for a value Java never owned. The address leaves
+                \t * {@code _OWNED} before the call, since MEOS may give it to another value once freed.
+                \t */
+                \tprivate static _Release _handOver(Pointer _p) {
+                \t\treturn _p == null ? null : _OWNED.remove(_p.address());
+                \t}
+
+                \t/** Take back a value {@link #_handOver} handed to a call that failed, which kept it. */
+                \tprivate static void _takeBack(_Release _r) {
+                \t\tif (_r != null) _OWNED.put(_r.address, _r);
+                \t}
+
+                \t/**
                 \t * Release a value now, once: a value a wrapper returned by the release it registered,
                 \t * which the cleaner then no longer runs, and any other MEOS allocation, an element of
                 \t * an array a result holds or a value MEOS wrote through an out-parameter, by free.
@@ -1831,6 +1858,11 @@ public class FunctionsGenerator {
         for (String consumed : consumedOf.getOrDefault(fn.name, List.of())) {
             sb.append("\t\t_disown(").append(consumed).append(");\n");
         }
+        // One it takes over on a condition stays Java's to release when the call fails.
+        Map<String, String> consumedWhen = consumedWhenOf.getOrDefault(fn.name, Map.of());
+        consumedWhen.forEach((arg, when) -> sb.append("\t\t_Release _").append(arg).append("Release = ")
+                .append(when).append(" ? _handOver(").append(arg).append(") : null;\n"));
+        int guarded = sb.length();
 
         // --- Internal allocations ---
         // Determine if we need a Runtime (needed for any Memory.allocateDirect call).
@@ -1997,6 +2029,20 @@ public class FunctionsGenerator {
             }
         }
 
+        if (!consumedWhen.isEmpty()) {
+            StringBuilder done = new StringBuilder("\t\tMeosErrorHandler.checkError();\n");
+            StringBuilder failed = new StringBuilder();
+            for (String arg : consumedWhen.keySet()) {
+                done.append("\t\tif (_").append(arg).append("Release != null) _").append(arg)
+                        .append("Release.unregister();\n");
+                failed.append("\t\t\t_takeBack(_").append(arg).append("Release);\n");
+            }
+            String body = sb.substring(guarded).replace("\t\tMeosErrorHandler.checkError();\n", done);
+            sb.setLength(guarded);
+            sb.append("\t\ttry {\n").append(body.replaceAll("(?m)^(?=.)", "\t"))
+                    .append("\t\t} catch (Throwable _e) {\n").append(failed)
+                    .append("\t\t\tthrow _e;\n\t\t}\n");
+        }
         sb.append("\t}\n");
         return sb.toString();
     }

@@ -1603,6 +1603,28 @@ class FunctionsGeneratorTest {
         }
 
         @Test
+        @DisplayName("an argument the call takes over on a condition is handed over then, and taken back when it fails")
+        void conditionallyReplacedArgumentHandedOver() throws Exception {
+            // As #replacedArgumentDisowned, the state being replaced only when expand is true
+            String fn = """
+                {"family": "CORE", "name": "temporal_append_tinstant", "ownership": "caller", "release": "meos_free",
+                 "returnType": {"c": "Temporal *", "canonical": "Temporal *"},
+                 "params": [{"name": "temp", "cType": "Temporal *", "canonical": "Temporal *",
+                             "ownership": "replaced", "ownershipWhen": "expand"},
+                            {"name": "inst", "cType": "const TInstant *", "canonical": "const TInstant *"},
+                            {"name": "expand", "cType": "bool", "canonical": "bool"}]}
+                """;
+            String out = generateFromJson(catalog(fn + "," + MEOS_FREE, ""));
+            assertFalse(out.contains("_disown(temp);"), out);
+            int hand = out.indexOf("\t\t_Release _tempRelease = expand ? _handOver(temp) : null;\n\t\ttry {\n");
+            int call = out.indexOf(".temporal_append_tinstant(temp, inst, expand);");
+            int check = out.indexOf("\t\t\tMeosErrorHandler.checkError();\n"
+                    + "\t\t\tif (_tempRelease != null) _tempRelease.unregister();\n\t\t\treturn _own(_result,", call);
+            int back = out.indexOf("\t\t} catch (Throwable _e) {\n\t\t\t_takeBack(_tempRelease);\n\t\t\tthrow _e;\n", check);
+            assertTrue(hand >= 0 && call > hand && check > call && back > check, out);
+        }
+
+        @Test
         @DisplayName("a value released at once is released by the release it registered, once")
         void releaseTakesTheValueFromTheCleaner() throws Exception {
             String out = generateFromJson(catalog(returning("temporal_copy", "Temporal *",
