@@ -1501,6 +1501,34 @@ class FunctionsGeneratorTest {
             assertFalse(out.contains("freeMemory"), out);
         }
 
+        /** A function writing the geometry it answers through its out-parameter, as geoset_value_n. */
+        private String writing(String extra) {
+            return """
+                {"family": "CORE", "name": "geoset_value_n",
+                 "returnType": {"c": "bool", "canonical": "bool"},
+                 "shape": {"outParams": ["result"]},
+                 "params": [{"name": "s", "cType": "const Set *", "canonical": "const Set *"},
+                            {"name": "n", "cType": "int", "canonical": "int"},
+                            {"name": "result", %s "cType": "GSERIALIZED **", "canonical": "GSERIALIZED **"}]}
+                """.formatted(extra);
+        }
+
+        @Test
+        @DisplayName("a value written through a pointer is released by the release its parameter states")
+        void writtenValueReleased() throws Exception {
+            String out = generateFromJson(catalog(writing(
+                    "\"ownership\": \"caller\", \"release\": \"meos_free\",") + "," + MEOS_FREE, ""));
+            assertTrue(out.contains("return _found ? _own(_value, _a -> "
+                    + "meos_free(Pointer.wrap(Runtime.getSystemRuntime(), _a))) : null;"), out);
+        }
+
+        @Test
+        @DisplayName("a value written through a pointer whose parameter states no owner is not released")
+        void writtenValueWithoutOwnerIsNotReleased() throws Exception {
+            String out = generateFromJson(catalog(writing("") + "," + MEOS_FREE, ""));
+            assertTrue(out.contains("return _found ? _value : null;"), out);
+        }
+
         @Test
         @DisplayName("a string the caller owns is freed by the release the catalog states, once copied")
         void ownedStringFreedByItsRelease() throws Exception {
