@@ -76,7 +76,8 @@ public class FunctionsGenerator {
     /**
      * The function releasing the result of each wrapper when the collector reclaims it, by
      * wrapper name, from the ownership the catalog states (MEOS-API parser/ownership.py): the
-     * release the catalog states for the result, the releaser of its type or #meos_free.
+     * release the catalog states for the result, or for the value written through a pointer,
+     * the releaser of its type or #meos_free.
      */
     private final Map<String, String> releaseOf = new HashMap<>();
     /**
@@ -363,7 +364,9 @@ public class FunctionsGenerator {
      * (MEOS-API parser/ownership.py), as PyMEOS-CFFI's result_release reads it: a result the
      * caller owns is released by its {@code release}, the function releasing it whole, and a
      * result stating none (a skip list, a raster, an array read as views into it) is not
-     * released. A string or a byte buffer is copied, then freed by its {@code release}
+     * released. A value the call writes through its out-parameter, which the wrapper answers,
+     * states the two on that parameter ({@code params[].ownership}, {@code params[].release}).
+     * A string or a byte buffer is copied, then freed by its {@code release}
      * (#bufferReleaseOf), and a releaser left unbound has no wrapper to call.
      */
     private void collectOwnership(JsonNode root, List<FunctionDef> functions) {
@@ -387,6 +390,13 @@ public class FunctionsGenerator {
                     consumed.add(sanitizeParamName(p.path("name").asText()));
                 } else if (own.equals("borrowed")) {
                     kept.add(sanitizeParamName(p.path("name").asText()));
+                } else if (own.equals("caller") && isBoolResultPattern(def)) {
+                    String release = p.path("release").asText("");
+                    if (bound.contains(release)) {
+                        releaseOf.put(def.name(), release);
+                    } else {
+                        unreleased.merge(p.path("canonical").asText(""), 1, Integer::sum);
+                    }
                 }
             }
             if (!consumed.isEmpty()) {
@@ -1604,7 +1614,7 @@ public class FunctionsGenerator {
                 \t/**
                 \t * Release a value now, once: a value a wrapper returned by the release it registered,
                 \t * which the cleaner then no longer runs, and any other MEOS allocation, an element of
-                \t * an array a result holds or a value MEOS wrote through an out-parameter, by free.
+                \t * an array a result holds, by free.
                 \t * Null-safe.
                 \t */
                 \tpublic static void release(Pointer _p) {
@@ -1729,6 +1739,26 @@ public class FunctionsGenerator {
         return p.out() && p.javaType().equals("Pointer") && !p.cType().contains("size_t");
     }
 
+    /** Whether a boolean function writes the value it answers through its one value out-param. */
+    private static boolean isBoolResultPattern(FunctionDef fn) {
+        return fn.returnType.equals("boolean")
+                && fn.params.stream().filter(FunctionsGenerator::isResultOut).count() == 1;
+    }
+
+    /** The value a wrapper answers, released when its Pointer is collected where #releaseOf states it. */
+    private String owned(FunctionDef fn, String value) {
+        String release = releaseOf.get(fn.name);
+        if (release == null) {
+            return value;
+        }
+        StringBuilder own = new StringBuilder("_own(").append(value).append(", _a -> ").append(release)
+                .append("(Pointer.wrap(Runtime.getSystemRuntime(), _a))");
+        for (String kept : keptOf.getOrDefault(fn.name, List.of())) {
+            own.append(", ").append(kept);
+        }
+        return own.append(")").toString();
+    }
+
     // A byte buffer of MEOS is a uint8_t* whose length travels beside it: an input buffer is
     // followed by its by-value size_t length, a returned buffer reports its length through the
     // size_t out-parameter. The wrapper carries either as a Java byte[], so a binding holds WKB
@@ -1767,8 +1797,7 @@ public class FunctionsGenerator {
         // (intersection_*/synchronize_*: inter1/inter2)
         // cannot collapse to a single returned buffer, so they keep those out-params as
         // caller-provided Pointer arguments.
-        boolean isBoolResultPattern = fn.returnType.equals("boolean")
-                && fn.params.stream().filter(FunctionsGenerator::isResultOut).count() == 1;
+        boolean isBoolResultPattern = isBoolResultPattern(fn);
 
         // Resolve the ResultStrategy from the C type of the result param.
         // Determines allocation size, read expression, and wrapper return type.
@@ -1962,7 +1991,7 @@ public class FunctionsGenerator {
                 // the buffer holds a native address --> dereference to get the actual pointer.
                 sb.append("\t\tPointer _value = _buffer.getPointer(0);\n");
                 sb.append("\t\tMeosErrorHandler.checkError();\n");
-                sb.append("\t\treturn _found ? _value : null;\n");
+                sb.append("\t\treturn _found ? ").append(owned(fn, "_value")).append(" : null;\n");
             } else {
                 // Scalar result (double*, TimestampTz*, int*, bool*, …):
                 // the buffer holds the value itself, not an address, so it is returned as is
@@ -2017,13 +2046,7 @@ public class FunctionsGenerator {
                 sb.append("\t\treturn _result != 0;\n");
             } else if (releaseOf.containsKey(fn.name) && wrapperReturnType.equals("Pointer")) {
                 // A value the caller owns is released when its Pointer is collected.
-                String release = releaseOf.get(fn.name);
-                sb.append("\t\treturn _own(_result, ")
-                        .append("_a -> " + release + "(Pointer.wrap(Runtime.getSystemRuntime(), _a))");
-                for (String kept : keptOf.getOrDefault(fn.name, List.of())) {
-                    sb.append(", ").append(kept);
-                }
-                sb.append(");\n");
+                sb.append("\t\treturn ").append(owned(fn, "_result")).append(";\n");
             } else {
                 sb.append("\t\treturn _result;\n");
             }

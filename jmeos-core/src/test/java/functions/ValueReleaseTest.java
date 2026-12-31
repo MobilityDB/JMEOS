@@ -86,6 +86,25 @@ class ValueReleaseTest {
     }
 
     @Test
+    @DisplayName("a value MEOS writes through a pointer is released once its Pointer is collected")
+    void writtenValueReleased() throws Exception {
+        Pointer set = GeneratedFunctions.geomset_in("{\"Point(1 1)\", \"Point(2 2)\"}");
+        Pointer value = GeneratedFunctions.geoset_value_n(set, 2);
+        assertEquals("POINT(2 2)", GeneratedFunctions.geo_as_text(value, 0));
+        assertNull(GeneratedFunctions.geoset_value_n(set, 3), "the set holds two values");
+        long address = value.address();
+        assertTrue(owned().containsKey(address), "the value is not owned by Java");
+        WeakReference<Pointer> ref = new WeakReference<>(value);
+        value = null;
+        collect(ref);
+        assertNull(ref.get(), "the Pointer was never collected");
+        for (int i = 0; i < 50 && owned().containsKey(address); i++) {
+            Thread.sleep(20);
+        }
+        assertFalse(owned().containsKey(address), "the collected value was not released");
+    }
+
+    @Test
     @DisplayName("a value released at once is no longer released by the cleaner")
     void releasedValueLeavesTheCleaner() throws Exception {
         Pointer value = GeneratedFunctions.tfloat_in("1.5@2001-01-01");
