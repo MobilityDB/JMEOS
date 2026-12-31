@@ -64,6 +64,14 @@ public class GridArrayTest {
     }
 
     @Test
+    void aNodataPixelIsReadAsNull() {
+        // As #anAbsentValueIsNodata, read back: the pixel is null, or the nodata value when asked for
+        Raster r = fives().setValues(1, 2, 1, new Double[][] {{1.0, 2.0}, {null, 4.0}}, null, false);
+        assertEquals(java.util.Arrays.asList(5.0, 1.0, 2.0, 5.0, null, 4.0, 5.0, 5.0, 5.0), r.dumpValues(1, true));
+        assertEquals(List.of(5.0, 1.0, 2.0, 5.0, -1.0, 4.0, 5.0, 5.0, 5.0), r.dumpValues(1, false));
+    }
+
+    @Test
     void theFlagsAreABlockOfTheirOwn() {
         Boolean[][] wider = {{false, false, false}, {true, true, true}, {true, true, true}};
         assertEquals(List.of(1.0, 2.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0),
