@@ -946,8 +946,9 @@ class SqlModel:
             self.value_class[sql] = cls
 
     def _enum_parsers(self):
-        """For each C enum, the public catalog function reading it from its name, as a binding
-        calls the public API alone."""
+        """For each C enum, the function reading it from its name: the one the catalog states
+        for the enum (`text.fromString`, as meosoper_from_string reads an operator), else the
+        public function of the catalog doing so."""
         self.enum_parser = {}
         readers = defaultdict(list)
         for f in self.fns:
@@ -962,6 +963,10 @@ class SqlModel:
             # variant every writer takes, read from its endian by wkb_variant_from_endian.
             if rt in self.enums or (len(names) == 1 and rt not in _SQL_SCALAR_C):
                 self.enum_parser[rt] = names[0]
+        for e in self.cat.get('enums') or []:
+            reader = (e.get('text') or {}).get('fromString')
+            if reader in self.jmeos:
+                self.enum_parser[e['name']] = reader
 
 
 def _default_literal(sql, lit, m=None):
@@ -1034,6 +1039,14 @@ def _arg(m, sql, p, jt, name, temps):
     if sql == 'bytea' and jt == 'byte[]' and b == 'uint8_t':
         # The WKB a reader takes, which the jar copies with its length (#_byte_arrays).
         return name
+    form = p.get('bytes') or {}
+    if sql == 'bytea' and jt == 'jnr.ffi.Pointer' and {form.get('decoder'), form.get('free')} <= set(m.jmeos):
+        # A structure with no SQL type, the statistics a bytea holds: read by the function the
+        # catalog states for the parameter and freed by its own, which frees what it points at.
+        t = f'_p{len(temps)}'
+        temps.append((t, f'GeneratedFunctions.{form["decoder"]}({name}), '
+                         f'GeneratedFunctions::{form["free"]}', 'freed'))
+        return t
     if sql in ('integer', 'smallint') and jt in ('int', 'short', 'byte'):
         return name if jt == 'int' else f'({jt}) (int) {name}'
     if sql in ('integer', 'bigint') and jt == 'long':
@@ -1142,6 +1155,11 @@ def _ret(m, sql, f, jt, outs):
         # The WKB a writer returns, which the jar copies out of the buffer MEOS allocated and
         # frees, its length read from the size out-parameter.
         return 'byte[]', ['return _r;']
+    form = f['returnType'].get('bytes') or {}
+    if sql == 'bytea' and jt == 'jnr.ffi.Pointer' and {form.get('encoder'), form.get('free')} <= set(m.jmeos):
+        # A structure with no SQL type, written as the bytes #_arg reads, then freed by its own
+        # function.
+        return 'byte[]', _bytes_of(form)
     if sql == 'interval' and jt == 'jnr.ffi.Pointer':
         return ('java.time.Duration',
                 ['if (_r == null) return null;',
@@ -1170,6 +1188,14 @@ def _ret(m, sql, f, jt, outs):
     if sql == 'date' and jt == 'int' and rc == 'DateADT':
         return 'java.time.LocalDate', ['return MeosSqlRuntime.date(_r);']
     return None
+
+
+def _bytes_of(form):
+    """The statements answering the bytes of the structure `_r` whose encoder and free function
+    `form` states (returnType.bytes), as #_ret returns them, NULL where there is none."""
+    return ['if (_r == null) return null;',
+            f'try {{ return GeneratedFunctions.{form["encoder"]}(_r); }}',
+            f'finally {{ GeneratedFunctions.{form["free"]}(_r); }}']
 
 
 def _flink_class(m, sql):
@@ -1413,6 +1439,7 @@ def _emit_eval(ov, defaults=None):
             v = {'value': f'_in.value({e})', 'values': f'_in.values({e})',
                  'structs': f'_in.structs({e})', 'texts': f'_in.texts({e})',
                  'nullableTexts': f'_in.nullableTexts({e})',
+                 'freed': f'_in.freed({e})',
                  'buffer': f'_in.hold({e})'}[kind]
             L.append(f'            Pointer {t} = {v};')
         L += [f'            {s}' for s in body]
@@ -2596,6 +2623,7 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
         private Pointer[] owned = new Pointer[8];
         private int n;
         private final java.util.ArrayList<Pointer> held = new java.util.ArrayList<>();
+        private final java.util.ArrayList<Runnable> frees = new java.util.ArrayList<>();
 
         /** Keep p for release and pass it on. */
         public Pointer value(Pointer p) {
@@ -2603,6 +2631,15 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
                 owned = java.util.Arrays.copyOf(owned, 2 * n);
             }
             owned[n++] = p;
+            return p;
+        }
+
+        /** Keep p for release by free, the function of MEOS freeing it with what it points
+         * at, and pass it on, as {@link #value} keeps a value of a single allocation. */
+        public Pointer freed(Pointer p, java.util.function.Consumer<Pointer> free) {
+            if (p != null) {
+                frees.add(() -> free.accept(p));
+            }
             return p;
         }
 
@@ -2683,6 +2720,10 @@ _RUNTIME_CORE = '''    /** Free each value MEOS allocated, once.  Null-safe. */
                 }
             }
             n = 0;
+            for (Runnable f : frees) {
+                f.run();
+            }
+            frees.clear();
             held.clear();
         }
     }
@@ -3739,6 +3780,9 @@ def _agg_result(m, ret, final):
     rt = _norm(((final or {}).get('returnType') or {}).get('canonical'))
     if ret == 'boolean' and rt == 'bool':
         return ('Boolean', 'r -> r', m.datatype('Boolean'), 'Encoders.BOOLEAN()', None), None
+    form = ((final or {}).get('returnType') or {}).get('bytes') or {}
+    if ret == 'bytea' and {form.get('encoder'), form.get('free')} <= set(m.jmeos):
+        return ('byte[]', 'r -> r', m.datatype('byte[]'), 'Encoders.BINARY()', None), None
     if _single_pointer(rt):
         st = next((x for x in m.cat.get('structs') or [] if x.get('name') == _base(rt)), None)
         fields = [(f['name'],) + _STRUCT_FIELD[f['cType']] for f in (st or {}).get('fields') or []
@@ -3829,6 +3873,10 @@ def _catalog_aggregates(m, cat, jmeos):
             fin = (f's -> {{ Pointer r = GeneratedFunctions.{meos("final")}(s); '
                    f'return r != null ? r : {empty}; }}')
         ff = m.by_name.get(meos('final')) or {}
+        if rcls == 'byte[]':
+            # The structure the final answers, written as its bytes and freed (#_bytes_of)
+            fin = (f's -> {{ Pointer _r = GeneratedFunctions.{meos("final")}(s); '
+                   f'{" ".join(_bytes_of(ff["returnType"]["bytes"]))} }}')
         keeps = bool(ff.get('params')) and ff['params'][0]['cType'].startswith('const ')
         comb = f'GeneratedFunctions::{meos("combine")}' if meos('combine') else 'null'
         aggs[name].append({'args': classes, 'ret': rcls, 'retType': rtype, 'retEnc': renc,
