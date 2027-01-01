@@ -34,9 +34,9 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The arrays MEOS fills beside the array it answers are the lists of one record, as
- * ExampleTPoint_Coords and ExampleNDStats_Histogram of GoMEOS's types/example_filled_arrays_test.go
- * read them.
+ * The arrays MEOS fills beside the array it answers are the lists of one record, or the columns of
+ * rows where a SQL signature states them, as ExampleTPoint_Coords and ExampleNDStats_Histogram of
+ * GoMEOS's types/example_filled_arrays_test.go read them.
  */
 public class FilledArrayTest {
 
@@ -71,8 +71,8 @@ public class FilledArrayTest {
         for (int k = 0; k < 100; k++) {
             points.add(TGeomPoint.fromText("Point(" + k + " " + k + ")@2000-01-01 00:00:00+00"));
         }
-        HistogramCells cells = NDStats.make(points, 100).histogram();
-        assertEquals(cells.boxes().size(), cells.values().size());
-        assertEquals(100, cells.values().stream().mapToDouble(Double::doubleValue).sum(), 1e-6);
+        List<TspatialStatsHistogram> cells = NDStats.make(points, 100).histogram();
+        assertEquals(cells.size(), cells.stream().map(c -> c.cell().toString()).distinct().count());
+        assertEquals(100, cells.stream().mapToDouble(TspatialStatsHistogram::value).sum(), 1e-6);
     }
 }
