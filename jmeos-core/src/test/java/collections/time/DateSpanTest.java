@@ -84,7 +84,7 @@ class DateSpanTest {
     @Test
     public void testFromAsConstructor() {
         assertEquals(dspan.toString(), DateSpan.fromText(dspan.toString()).toString());
-        String wkb= DateSpan.fromWKB(dspan.asWKB((byte) 0)).toString();
+        String wkb= DateSpan.fromBinary(dspan.asBinary((byte) 0)).toString();
         System.out.println(wkb);
         String hexwkb= Span.fromHexWKB(dspan.asHexWKB((byte) 0)).toString();
         System.out.println(hexwkb);

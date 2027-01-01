@@ -97,7 +97,7 @@ class DateSetTest {
     @Test
     public void testFromAsConstructor() {
         assertEquals(dset.toString(), DateSet.fromText(dset.toString()).toString());
-        String wkb= DateSet.fromWKB(dset.asWKB((byte) 0)).toString();
+        String wkb= DateSet.fromBinary(dset.asBinary((byte) 0)).toString();
         String hexwkb= Set.fromHexWKB(dset.asHexWKB((byte) 0)).toString();
         assertEquals(dset.toString(), wkb);
         System.out.println(wkb);

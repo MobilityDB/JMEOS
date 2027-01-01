@@ -65,7 +65,7 @@ public class StaticReadersTest {
     @Test
     void testTemporalFromWkb() {
         TInt seq = TInt.fromText("[1@2001-01-01, 2@2001-01-02]");
-        Temporal t = Temporal.fromBinary(seq.asWKB((byte) 0));
+        Temporal t = Temporal.fromBinary(seq.asBinary((byte) 0));
         assertInstanceOf(TIntSeq.class, t);
         assertEquals(seq.toString(), t.toString());
     }
@@ -76,6 +76,19 @@ public class StaticReadersTest {
         Temporal t = Temporal.fromHexWKB(ss.asHexWKB((byte) 0));
         assertInstanceOf(TIntSeqSet.class, t);
         assertEquals(ss.toString(), t.toString());
+    }
+
+    /** A reader answers the class it is called on, which the declarations below need to compile. */
+    @Test
+    void testReadersAnswerTheirClass() {
+        TInt temp = TInt.fromText("[1@2001-01-01, 2@2001-01-02]");
+        TInt fromHex = TInt.fromHexWKB(temp.asHexWKB((byte) 0));
+        TInt fromBinary = TInt.fromBinary(temp.asBinary((byte) 0));
+        assertEquals(temp.toString(), fromHex.toString());
+        assertEquals(temp.toString(), fromBinary.toString());
+        IntSpan span = IntSpan.fromText("[1, 5)");
+        IntSpan spanFromHex = IntSpan.fromHexWKB(span.asHexWKB((byte) 0));
+        assertEquals(span.toString(), spanFromHex.toString());
     }
 
     @Test
@@ -97,14 +110,14 @@ public class StaticReadersTest {
     @Test
     void testIntSpanFromWkb() {
         IntSpan span = IntSpan.fromText("[1, 5)");
-        assertEquals(span.toString(), IntSpan.fromWKB(span.asWKB((byte) 0)).toString());
+        assertEquals(span.toString(), IntSpan.fromBinary(span.asBinary((byte) 0)).toString());
         assertEquals(span.toString(), Span.fromHexWKB(span.asHexWKB((byte) 0)).toString());
     }
 
     @Test
     void testSetFromWkb() throws Exception {
         IntSet set = IntSet.fromText("{1, 2, 3}");
-        assertEquals(set.toString(), IntSet.fromWKB(set.asWKB((byte) 0)).toString());
+        assertEquals(set.toString(), IntSet.fromBinary(set.asBinary((byte) 0)).toString());
     }
 
     @Test
@@ -116,14 +129,14 @@ public class StaticReadersTest {
     @Test
     void testTBoxWkb() {
         TBox box = TBox.fromText("TBOXFLOAT XT([1.5, 2.5],[2001-01-01, 2001-01-02])");
-        assertEquals(box.toString(), TBox.fromWKB(box.asWKB((byte) 0)).toString());
+        assertEquals(box.toString(), TBox.fromBinary(box.asBinary((byte) 0)).toString());
         assertEquals(box.toString(), TBox.fromHexWKB(box.asHexWKB((byte) 0)).toString());
     }
 
     @Test
     void testSTBoxWkb() {
         STBox box = STBox.fromText("STBOX XT(((1, 1),(2, 2)),[2001-01-01, 2001-01-02])");
-        assertEquals(box.asEWKT(15), STBox.fromWKB(box.asWKB((byte) 0)).asEWKT(15));
+        assertEquals(box.asEWKT(15), STBox.fromBinary(box.asBinary((byte) 0)).asEWKT(15));
         assertEquals(box.asEWKT(15), STBox.fromHexWKB(box.asHexWKB((byte) 0)).asEWKT(15));
     }
 

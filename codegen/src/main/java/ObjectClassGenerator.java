@@ -82,7 +82,7 @@ public class ObjectClassGenerator {
     static {
         FORMAT_SPELLING.put("text", "Text");
         FORMAT_SPELLING.put("ewkt", "EWKT");
-        FORMAT_SPELLING.put("wkb", "WKB");
+        FORMAT_SPELLING.put("wkb", "Binary");
         FORMAT_SPELLING.put("hexwkb", "HexWKB");
         FORMAT_SPELLING.put("ewkb", "EWKB");
         FORMAT_SPELLING.put("hexewkb", "HexEWKB");
@@ -400,8 +400,9 @@ public class ObjectClassGenerator {
     /**
      * The readers and writers of every encoding the catalog's typeEncodings gives the class's type,
      * as MEOS.NET's {@code portable_methods}: the function of the type's SQL name in
-     * {@code readers}/{@code writers}, else the C type's {@code decoders}/{@code encoders}; none where
-     * the class or a generated ancestor already has the name.
+     * {@code readers}/{@code writers}, else the C type's {@code decoders}/{@code encoders}. A writer
+     * a generated ancestor has is inherited. A reader is the class's own, whatever its ancestors
+     * read: it is static and answers its class, {@code TInt.fromHexWKB} a {@code TInt}.
      */
     private List<Method> portableMethods(String cls, Set<String> taken) {
         List<Method> out = new ArrayList<>();
@@ -421,7 +422,7 @@ public class ObjectClassGenerator {
                 if (fn == null) {
                     fn = enc.path(reader ? "decoders" : "encoders").path(e.asText()).asText(null);
                 }
-                if (fn == null || taken.contains(name)) {
+                if (fn == null || !reader && taken.contains(name)) {
                     continue;
                 }
                 Method m = reader ? reader(cls, name, fn) : writer(cls, name, fn);

@@ -123,6 +123,6 @@ public class TextSetTest {
         TextSet copy = new TextSet(tset.getInner());
         assertEquals(tset.toString(), copy.toString());
         assertEquals(tset.numValues(), copy.numValues());
-        assertArrayEquals(tset.asWKB((byte) 0), copy.asWKB((byte) 0));
+        assertArrayEquals(tset.asBinary((byte) 0), copy.asBinary((byte) 0));
     }
 }

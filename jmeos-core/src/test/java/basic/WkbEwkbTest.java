@@ -40,7 +40,7 @@ import utils.TestLogger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * asWKB and asHexWKB write plain WKB, which carries no SRID, as MobilityDB's asBinary and
+ * asBinary and asHexWKB write plain WKB, which carries no SRID, as MobilityDB's asBinary and
  * asHexWKB; asEWKB and asHexEWKB write the SRID, as asEWKB and asHexEWKB.
  */
 @ExtendWith(TestLogger.class)
@@ -56,7 +56,7 @@ public class WkbEwkbTest {
 
     @Test
     void testWkbCarriesNoSrid() {
-        TGeomPoint read = TGeomPoint.fromWKB(TRIP.asWKB((byte) 0));
+        TGeomPoint read = TGeomPoint.fromBinary(TRIP.asBinary((byte) 0));
         assertEquals(0, read.SRID());
         assertEquals(TRIP.toString(), read.toString());
     }
@@ -87,7 +87,7 @@ public class WkbEwkbTest {
         GeomSet set = GeomSet.fromText("SRID=3812;{\"Point(1 1)\", \"Point(2 2)\"}");
         assertEquals(3812, GeomSet.fromEWKB(set.asEWKB((byte) 0)).SRID());
         assertEquals(3812, GeomSet.fromHexEWKB(set.asHexEWKB((byte) 0)).SRID());
-        assertEquals(0, GeomSet.fromWKB(set.asWKB((byte) 0)).SRID());
+        assertEquals(0, GeomSet.fromBinary(set.asBinary((byte) 0)).SRID());
     }
 
     @Test
@@ -101,6 +101,6 @@ public class WkbEwkbTest {
     void testSpanHexwkb() {
         IntSpan span = IntSpan.fromText("[1, 5)");
         assertEquals(span.toString(), Span.fromHexWKB(span.asHexWKB((byte) 0)).toString());
-        assertEquals(span.toString(), Span.fromBinary(span.asWKB((byte) 0)).toString());
+        assertEquals(span.toString(), Span.fromBinary(span.asBinary((byte) 0)).toString());
     }
 }
