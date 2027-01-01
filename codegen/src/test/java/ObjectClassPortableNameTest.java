@@ -53,20 +53,22 @@ class ObjectClassPortableNameTest {
             + function("shape_in", "Shape *", "str", "const char *") + ", "
             + function("shape_out", "char *", "s", "const Shape *") + ", "
             + function("shape_hex_out", "char *", "s", "const Shape *") + ", "
+            + function("shape_as_wkb", "char *", "s", "const Shape *") + ", "
             + function("wire_in", "Wire *", "str", "const char *") + ", "
             + function("wire_out", "char *", "w", "const Wire *") + ", "
             + function("wire_flip", "Wire *", "w", "const Wire *")
             + "], \"aggregates\": [], \"enums\": [], \"macros\": [], \"structs\": [],"
             + " \"typeEncodings\": {\"Shape\": {\"encodings\": [\"text\", \"ewkt\"],"
             + " \"decoders\": {\"ewkt\": \"shape_in\", \"text\": \"shape_in\"},"
-            + " \"encoders\": {\"text\": \"shape_out\"},"
+            + " \"encoders\": {\"text\": \"shape_out\", \"wkb\": \"shape_as_wkb\"},"
             + " \"writers\": {\"ewkt\": {\"shape\": \"shape_hex_out\"}}}},"
             + " \"objectModel\": {\"lattice\": {}, \"companions\": {\"Value\": {\"nodes\": {"
             + "\"Shape\": {\"parent\": null}, \"Wire\": {\"parent\": null}}}}, \"classes\": {"
             + "\"Shape\": {\"cType\": \"Shape\", \"methods\": ["
             + "{\"function\": \"shape_in\", \"ooName\": \"in\"},"
             + " {\"function\": \"shape_out\", \"ooName\": \"out\"},"
-            + " {\"function\": \"shape_hex_out\", \"ooName\": \"hexOut\"}]},"
+            + " {\"function\": \"shape_hex_out\", \"ooName\": \"hexOut\"},"
+            + " {\"function\": \"shape_as_wkb\", \"ooName\": \"out\"}]},"
             + " \"Wire\": {\"cType\": \"Wire\", \"methods\": ["
             + "{\"function\": \"wire_in\", \"ooName\": \"in\"},"
             + " {\"function\": \"wire_out\", \"ooName\": \"out\"},"
@@ -95,6 +97,7 @@ class ObjectClassPortableNameTest {
         assertTrue(shape.contains("public static Shape fromText(String str) {"), shape);
         assertTrue(shape.contains("public String asText() {"), shape);
         assertTrue(shape.contains("public String asEWKT() {"), shape);
+        assertTrue(shape.contains("public String asBinary() {"), shape);
         assertTrue(shape.contains("return asText();"), shape);
     }
 

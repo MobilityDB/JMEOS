@@ -102,7 +102,7 @@ class DateSpanSetTest {
     @Test
     public void testFromAsConstructor() {
         assertEquals(dsset.toString(), DateSpanSet.fromText(dsset.toString()).toString());
-        String wkb= DateSpanSet.fromWKB(dsset.asWKB((byte) 0)).toString();
+        String wkb= DateSpanSet.fromBinary(dsset.asBinary((byte) 0)).toString();
         System.out.println(wkb);
         String hexwkb= SpanSet.fromHexWKB(dsset.asHexWKB((byte) 0)).toString();
         System.out.println(hexwkb);
