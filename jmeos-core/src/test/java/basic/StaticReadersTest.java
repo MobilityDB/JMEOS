@@ -29,6 +29,8 @@ import functions.GeneratedFunctions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import types.BandStats;
+import types.H3IndexSet;
 import types.IntSet;
 import types.IntSpan;
 import types.STBox;
@@ -37,6 +39,7 @@ import types.SpanSet;
 import types.TBox;
 import types.TGeomPoint;
 import types.TGeomPointSeq;
+import types.TH3Index;
 import types.TInt;
 import types.TIntInst;
 import types.TIntSeq;
@@ -120,7 +123,24 @@ public class StaticReadersTest {
     @Test
     void testSTBoxWkb() {
         STBox box = STBox.fromText("STBOX XT(((1, 1),(2, 2)),[2001-01-01, 2001-01-02])");
-        assertEquals(box.out(15), STBox.fromWKB(box.asWKB((byte) 0)).out(15));
-        assertEquals(box.out(15), STBox.fromHexWKB(box.asHexWKB((byte) 0)).out(15));
+        assertEquals(box.asEWKT(15), STBox.fromWKB(box.asWKB((byte) 0)).asEWKT(15));
+        assertEquals(box.asEWKT(15), STBox.fromHexWKB(box.asHexWKB((byte) 0)).asEWKT(15));
+    }
+
+    /** The text of a value of a type with no text writer of its own is the one the catalog names. */
+    @Test
+    void testToStringOfCells() {
+        H3IndexSet set = H3IndexSet.fromText("{831c02fffffffff, 8a2a1072b59ffff}");
+        assertEquals(GeneratedFunctions.set_out(set.getInner(), 15), set.toString());
+        assertEquals(set.toString(), H3IndexSet.fromText(set.toString()).toString());
+        Temporal cells = TH3Index.fromText("[831c02fffffffff@2001-01-01, 8a2a1072b59ffff@2001-01-02]");
+        assertEquals(GeneratedFunctions.temporal_out(cells.getInner(), 15), cells.toString());
+    }
+
+    @Test
+    void testBandStatsText() {
+        BandStats stats = BandStats.fromText("(8,16,2,1,1,3)");
+        assertEquals("(8,16,2,1,1,3)", stats.asText());
+        assertEquals(stats.asText(), stats.toString());
     }
 }

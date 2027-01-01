@@ -915,8 +915,8 @@ public class TIntTest {
         java.time.Duration nth = java.time.Duration.between(start, source.endTimestamptz()).dividedBy(2);
         for (java.util.List<TimeTInt> fragments : java.util.List.of(
                 source.timeSplit(java.time.Duration.ofDays(1), OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC), true,
-                    Text.in("UTC")),
-                source.timeSplit(nth, start, true, Text.in("UTC")))) {
+                    Text.fromCstring("UTC")),
+                source.timeSplit(nth, start, true, Text.fromCstring("UTC")))) {
             // The upper border lies on a bucket boundary and, the border included, holds its
             // own fragment, so the fragments cover the whole value; each row states its bin.
             assertEquals(3, fragments.size());
@@ -937,7 +937,7 @@ public class TIntTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         TInt source = (TInt) TInt.fromText("[1@2019-10-26 12:00:00, 5@2019-10-28 12:00:00]");
         java.util.List<TimeTInt> fragments = source.timeSplit(java.time.Duration.ofDays(1),
-            OffsetDateTime.of(2019, 9, 30, 22, 0, 0, 0, ZoneOffset.UTC), true, Text.in("Europe/Brussels"));
+            OffsetDateTime.of(2019, 9, 30, 22, 0, 0, 0, ZoneOffset.UTC), true, Text.fromCstring("Europe/Brussels"));
         assertEquals(java.util.List.of(OffsetDateTime.of(2019, 10, 25, 22, 0, 0, 0, ZoneOffset.UTC),
                 OffsetDateTime.of(2019, 10, 26, 22, 0, 0, 0, ZoneOffset.UTC),
                 OffsetDateTime.of(2019, 10, 27, 23, 0, 0, 0, ZoneOffset.UTC)),
@@ -951,7 +951,7 @@ public class TIntTest {
         java.time.Duration day = java.time.Duration.ofDays(1);
         for (OffsetDateTime start : java.util.List.of(OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC),
                 OffsetDateTime.of(2000, 1, 3, 0, 0, 0, 0, ZoneOffset.UTC))) {
-            java.util.List<NumberTimeTInt> fragments = source.valueTimeSplit(2, day, 0, start, true, Text.in("UTC"));
+            java.util.List<NumberTimeTInt> fragments = source.valueTimeSplit(2, day, 0, start, true, Text.fromCstring("UTC"));
             assertEquals(3, fragments.size());
             assertEquals(java.util.List.of(0, 0, 4), fragments.stream().map(NumberTimeTInt::number).toList());
             assertEquals(OffsetDateTime.of(2019, 9, 2, 0, 0, 0, 0, ZoneOffset.UTC),
@@ -961,7 +961,7 @@ public class TIntTest {
             assertEquals("{[5@2019-09-03 00:00:00+00]}", fragments.get(2).tnumber().toString());
         }
         java.util.List<NumberTimeTInt> fragments = source.valueTimeSplit(2, day, 0,
-            OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), true, Text.in("UTC"));
+            OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), true, Text.fromCstring("UTC"));
         assertEquals(4, fragments.size());
         assertEquals(OffsetDateTime.of(2019, 8, 31, 12, 0, 0, 0, ZoneOffset.UTC),
             fragments.get(0).time().withOffsetSameInstant(ZoneOffset.UTC));
