@@ -754,11 +754,11 @@ public class TGeomPointTest {
     void testBounding(TGeomPoint source, String type, STBox expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointInst") {
-            //assertEquals(source.toStbox().out(15), expected.out(15));
+            //assertEquals(source.toStbox().asEWKT(15), expected.asEWKT(15));
         } else if (type == "TGeomPointSeq") {
-            assertEquals(source.toStbox().out(15), expected.out(15));
+            assertEquals(source.toStbox().asEWKT(15), expected.asEWKT(15));
         } else if (type == "TGeomPointSeqSet"){
-            assertEquals(source.toStbox().out(15), expected.out(15));
+            assertEquals(source.toStbox().asEWKT(15), expected.asEWKT(15));
         }
     }
 
@@ -945,7 +945,7 @@ public class TGeomPointTest {
     @MethodSource("cumullength")
     void testCumulLength(TGeomPoint source, TFloat tfloat) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.cumulativeLength(true).out(15), tfloat.out(15));
+        assertEquals(source.cumulativeLength(true).asText(15), tfloat.asText(15));
     }
 
 
@@ -953,8 +953,8 @@ public class TGeomPointTest {
     @MethodSource("xy")
     void testXY(TGeomPoint source, TFloat tfloat) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.getX().out(15), tfloat.out(15));
-        assertEquals(source.getY().out(15), tfloat.out(15));
+        assertEquals(source.getX().asText(15), tfloat.asText(15));
+        assertEquals(source.getY().asText(15), tfloat.asText(15));
     }
 
 
@@ -962,9 +962,9 @@ public class TGeomPointTest {
     @MethodSource("xyz")
     void testXYZ(TGeomPoint source, TFloat tfloat) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.getX().out(15), tfloat.out(15));
-        assertEquals(source.getY().out(15), tfloat.out(15));
-        assertEquals(source.getZ().out(15), tfloat.out(15));
+        assertEquals(source.getX().asText(15), tfloat.asText(15));
+        assertEquals(source.getY().asText(15), tfloat.asText(15));
+        assertEquals(source.getZ().asText(15), tfloat.asText(15));
     }
 
 
@@ -999,10 +999,10 @@ public class TGeomPointTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeomPointSeq"){
             TFloatSeq tf = (TFloatSeq) ((TFloat) source.angularDifference()).degrees(true);
-            assertEquals(tf.out(15), val.out(15));
+            assertEquals(tf.asText(15), val.asText(15));
         } else if (type == "TGeomPointSeqSet") {
             TFloatSeq tf = (TFloatSeq) ((TFloat) source.angularDifference()).degrees(true);
-            assertEquals(tf.out(15), val.out(15));
+            assertEquals(tf.asText(15), val.asText(15));
         }
 
     }
@@ -1114,7 +1114,7 @@ public class TGeomPointTest {
     void testSpaceSplit() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         TGeomPoint source = (TGeomPoint) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
-        java.util.List<PointTPoint> fragments = source.spaceSplit(2, 2, 2, Geometry.in("Point (0 0 0)", -1),
+        java.util.List<PointTPoint> fragments = source.spaceSplit(2, 2, 2, Geometry.fromEWKT("Point (0 0 0)"),
             false, false);
         assertEquals(2, fragments.size());
         assertEquals("POINT(0 0)", fragments.get(0).point().asText(15));
@@ -1130,7 +1130,7 @@ public class TGeomPointTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         TGeomPoint source = (TGeomPoint) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
         java.util.List<PointTimeTPoint> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
-            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC), false, false, Text.in("UTC"));
+            Geometry.fromEWKT("Point (0 0 0)"), OffsetDateTime.of(2019, 9, 1, 0, 0, 0, 0, ZoneOffset.UTC), false, false, Text.fromCstring("UTC"));
         assertEquals(2, fragments.size());
         assertEquals("POINT(0 0)", fragments.get(1).point().asText(15));
         assertEquals(OffsetDateTime.of(2019, 9, 2, 0, 0, 0, 0, ZoneOffset.UTC),
@@ -1146,7 +1146,7 @@ public class TGeomPointTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         TGeomPoint source = (TGeomPoint) TGeomPoint.fromText("[Point(1 1)@2019-09-01, Point(3 1)@2019-09-03]");
         java.util.List<PointTimeTPoint> fragments = source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
-            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), false, false, Text.in("UTC"));
+            Geometry.fromEWKT("Point (0 0 0)"), OffsetDateTime.of(2019, 9, 1, 12, 0, 0, 0, ZoneOffset.UTC), false, false, Text.fromCstring("UTC"));
         assertEquals(3, fragments.size());
         assertEquals("{[POINT(1 1)@2019-09-01 00:00:00+00, POINT(1.5 1)@2019-09-01 12:00:00+00)}",
             fragments.get(0).tpoint().toString());
@@ -1155,8 +1155,8 @@ public class TGeomPointTest {
         assertEquals("{[POINT(2.5 1)@2019-09-02 12:00:00+00, POINT(3 1)@2019-09-03 00:00:00+00]}",
             fragments.get(2).tpoint().toString());
         assertEquals(2, source.spaceTimeSplit(10, 10, 10, java.time.Duration.ofDays(1),
-            Geometry.in("Point (0 0 0)", -1), OffsetDateTime.of(2000, 1, 3, 0, 0, 0, 0, ZoneOffset.UTC),
-            false, false, Text.in("UTC")).size());
+            Geometry.fromEWKT("Point (0 0 0)"), OffsetDateTime.of(2000, 1, 3, 0, 0, 0, 0, ZoneOffset.UTC),
+            false, false, Text.fromCstring("UTC")).size());
     }
 
     @org.junit.jupiter.api.Test

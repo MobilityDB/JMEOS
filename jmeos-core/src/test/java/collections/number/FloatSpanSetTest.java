@@ -170,17 +170,17 @@ public class FloatSpanSetTest {
 
     @Test
     public void testStartSpan(){
-        assertEquals("[8, 9]", floatSpanSet.startSpan().out(15));
+        assertEquals("[8, 9]", floatSpanSet.startSpan().asText(15));
     }
 
     @Test
     public void testEndSpan(){
-        assertEquals("[11, 12]", floatSpanSet.endSpan().out(15));
+        assertEquals("[11, 12]", floatSpanSet.endSpan().asText(15));
     }
 
     @Test
     public void testSpanN(){
-        assertEquals(floatSpanSet.startSpan().out(15), floatSpanSet.spanN(1).out(15));
+        assertEquals(floatSpanSet.startSpan().asText(15), floatSpanSet.spanN(1).asText(15));
     }
 
     @Test

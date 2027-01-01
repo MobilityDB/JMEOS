@@ -621,7 +621,7 @@ public class TFloatTest {
     @MethodSource("value_span")
     void testValueSpan(TFloat source, String type, Span expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.toSpan().out(15),expected.out(15));
+        assertEquals(source.toSpan().asText(15),expected.asText(15));
     }
 
 /*
@@ -931,13 +931,13 @@ public class TFloatTest {
         assertEquals(1, t.everLessThan(2.0));
         assertEquals(t.aLessThan(2.0), t.alwaysLessThan(2.0));
         assertEquals(0, t.alwaysLessThan(2.0));
-        assertEquals(t.tEqual(1.5).out(15), t.temporalEqual(1.5).out(15));
+        assertEquals(t.tEqual(1.5).asText(15), t.temporalEqual(1.5).asText(15));
     }
 
     @org.junit.jupiter.api.Test
     void testValueSet() {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         assertEquals("{1.5, 2.5}", TFloat.fromText(
-            "[1.5@2019-09-01, 2.5@2019-09-02, 1.5@2019-09-03]").valueset().out(15));
+            "[1.5@2019-09-01, 2.5@2019-09-02, 1.5@2019-09-03]").valueset().asText(15));
     }
 }

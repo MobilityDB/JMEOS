@@ -434,6 +434,46 @@ public class ObjectClassGenerator {
         return out;
     }
 
+    /** The roles the object model names a reader and a writer of a type by. */
+    private static final Set<String> READER_ROLES = Set.of("in", "hexIn");
+    private static final Set<String> WRITER_ROLES = Set.of("out", "hexOut");
+
+    /** Whether the object model names a member by its role, the reader or the writer of a type. */
+    private static boolean roleNamed(JsonNode entry) {
+        String name = entry.path("ooName").asText();
+        return READER_ROLES.contains(name) || WRITER_ROLES.contains(name);
+    }
+
+    /**
+     * The entry of the object model under the name the object layer gives it, as MEOS.NET's
+     * {@code take_portable_names}: a reader or writer named by its role ({@code in}, {@code out},
+     * {@code hexIn}, {@code hexOut}) takes the portable name of the first format, in the order of
+     * #FORMAT_SPELLING, the catalog's typeEncodings reads or writes with its function for any type
+     * (set_out is {@code Set.asText}, stbox_out {@code STBox.asEWKT}), and {@code null} where it
+     * serves none: pose_out writes the PostgreSQL wire form, which {@code Pose.fromText} reads. Every
+     * other entry keeps its name.
+     */
+    private JsonNode portableEntry(JsonNode entry) {
+        if (!roleNamed(entry)) {
+            return entry;
+        }
+        boolean reader = READER_ROLES.contains(entry.path("ooName").asText());
+        String fn = entry.path("function").asText();
+        for (Map.Entry<String, String> format : FORMAT_SPELLING.entrySet()) {
+            for (JsonNode enc : root.path("typeEncodings")) {
+                boolean serves = enc.path(reader ? "decoders" : "encoders").path(format.getKey()).asText("").equals(fn);
+                for (JsonNode typed : enc.path(reader ? "readers" : "writers").path(format.getKey())) {
+                    serves |= typed.asText().equals(fn);
+                }
+                if (serves) {
+                    return ((ObjectNode) entry.deepCopy())
+                            .put("ooName", (reader ? "from" : "as") + format.getValue());
+                }
+            }
+        }
+        return null;
+    }
+
     /** A static reader: every parameter marshalled, the returned pointer wrapped in the class. */
     private Method reader(String cls, String name, String fn) {
         JsonNode f = functions.get(fn);
@@ -515,10 +555,18 @@ public class ObjectClassGenerator {
 
     /**
      * The text writer of the class, as MEOS.NET's {@code text_writer}: the writer of its SQL type in
-     * {@code writers.text}, else the text encoder of its C type.
+     * {@code writers.text}, else the text encoder of its C type. A class of a C type the catalog gives
+     * no encoding, {@code text}, writes itself through its own output function (text_out).
      */
     private String textWriter(String cls) {
         JsonNode enc = encoding(cls);
+        if (enc.isMissingNode()) {
+            for (JsonNode entry : root.path("objectModel").path("classes").path(cls).path("methods")) {
+                if (entry.path("ooName").asText().equals("out") && !entry.path("ooExclude").asBoolean(false)) {
+                    return entry.path("function").asText();
+                }
+            }
+        }
         String sql = sqlType(cls);
         if (sql != null) {
             String w = enc.path("writers").path("text").path(sql).asText(null);
@@ -2436,16 +2484,23 @@ public class ObjectClassGenerator {
                 }
                 List<Method> more = new ArrayList<>();
                 List<JsonNode> entries = new ArrayList<>();
+                // The functions of the readers and writers #portableEntry names: the classes below
+                // still declare their own under that name, which a name of #taken would stop
+                Set<String> formats = new HashSet<>();
                 JsonNode spec = root.path("objectModel").path("classes").path(cls);
                 for (String kind : new String[] {"methods", "operators"}) {
                     for (JsonNode entry : spec.path(kind)) {
-                        if (entry.path("ooExclude").asBoolean(false)) {
+                        JsonNode named = entry.path("ooExclude").asBoolean(false) ? null : portableEntry(entry);
+                        if (named == null) {
                             continue;
                         }
-                        Method m = member(cls, entry, generated, false);
+                        if (roleNamed(entry)) {
+                            formats.add(entry.path("function").asText());
+                        }
+                        Method m = member(cls, named, generated, false);
                         if (m != null) {
                             more.add(m);
-                            entries.add(entry);
+                            entries.add(named);
                         }
                     }
                 }
@@ -2475,7 +2530,9 @@ public class ObjectClassGenerator {
                 for (Method m : more) {
                     if (signatures.add(signature(m))) {
                         methods.add(m);
-                        taken.add(m.name());
+                        if (!formats.contains(m.fn())) {
+                            taken.add(m.name());
+                        }
                     } else if (methods.stream().noneMatch(o -> o.fn().equals(m.fn()))) {
                         deferred.add(cls + "." + m.name() + " — " + m.fn() + " has the Java signature of another member");
                     }
@@ -2501,12 +2558,20 @@ public class ObjectClassGenerator {
                     .filter(m -> !m.isStatic() && m.fn().equals(w)).findFirst();
             if (asText.isPresent() && !Objects.equals(writer, inherited)) {
                 Method m = asText.get();
+                // A nearer class may answer that name through another function (SpatialSet.asText is
+                // spatialset_as_text, the text of an h3indexset set_out), which the call would run
+                boolean own = visible.stream().filter(o -> signature(o).equals(signature(m)))
+                        .findFirst().get().fn().equals(w);
                 if (m.args().isEmpty()) {
-                    toString = m.name() + "()";
+                    toString = own ? m.name() + "()" : "GeneratedFunctions." + w + "(getInner())";
                 } else if (m.args().size() == 1 && m.args().get(0).javaType().equals("int")
                         && defaultDigits(cls) != null) {
-                    toString = m.name() + "(" + defaultDigits(cls) + ")";
+                    toString = own ? m.name() + "(" + defaultDigits(cls) + ")"
+                            : "GeneratedFunctions." + w + "(getInner(), " + defaultDigits(cls) + ")";
                 }
+            } else if (w != null && encoding(cls).isMissingNode() && !Objects.equals(w, inherited)) {
+                // The writer serves no portable format, so no member carries it (#portableEntry)
+                toString = "GeneratedFunctions." + w + "(getInner())";
             }
             Files.writeString(outDir.resolve(cls + ".java"), classSource(cls, superClass, methods, toString));
         }

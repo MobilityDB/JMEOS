@@ -238,7 +238,7 @@ class TBoxTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         Span z = t.toFloatspan();
         assertTrue(z instanceof FloatSpan);
-        assertEquals(((FloatSpan) z).out(15), ((FloatSpan) expected).out(15));
+        assertEquals(((FloatSpan) z).asText(15), ((FloatSpan) expected).asText(15));
     }
 
 
@@ -250,7 +250,7 @@ class TBoxTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         TBox tb = t.expandFloat(1.0f);
         assertTrue(tb instanceof TBox);
-        assertEquals(t.out(15),expected.out(15));
+        assertEquals(t.asText(15),expected.asText(15));
 
     }
 
@@ -262,6 +262,6 @@ class TBoxTest {
         TBox new_tb = t.round(2);
         System.out.println(t.toString());
         System.out.println(new_tb.toString());
-        assertEquals(new_tb.out(15), expected.out(15));
+        assertEquals(new_tb.asText(15), expected.asText(15));
     }
 }

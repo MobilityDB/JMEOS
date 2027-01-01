@@ -166,7 +166,7 @@ public class FloatSetTest {
     public void testIntersection() throws Exception {
         FloatSet fl = FloatSet.fromText("{1}");
         Set fs= this.floatset.intersection(this.other2);
-        assertEquals(fs.out(15),fl.asText(15));
+        assertEquals(fs.asText(15),fl.asText(15));
     }
 
     @Test

@@ -80,17 +80,17 @@ public class TextSetTest {
 
     @Test
     public void testStartElements(){
-        assertEquals("A",tset.startValue().out());
+        assertEquals("A",tset.startValue().toString());
     }
 
     @Test
     public void testEndElements(){
-        assertEquals("ccc",tset.endValue().out());
+        assertEquals("ccc",tset.endValue().toString());
     }
 
     @Test
     public void testElementN() throws Exception {
-        assertEquals("BB",tset.valueN(2).out());
+        assertEquals("BB",tset.valueN(2).toString());
     }
 
     @Test

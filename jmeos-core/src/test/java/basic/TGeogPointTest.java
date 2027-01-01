@@ -750,11 +750,11 @@ public class TGeogPointTest {
     void testBounding(TGeogPoint source, String type, STBox expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeogPointInst") {
-            //assertEquals(source.toStbox().out(15), expected.out(15));
+            //assertEquals(source.toStbox().asEWKT(15), expected.asEWKT(15));
         } else if (type == "TGeogPointSeq") {
-            assertEquals(source.toStbox().out(15), expected.out(15));
+            assertEquals(source.toStbox().asEWKT(15), expected.asEWKT(15));
         } else if (type == "TGeogPointSeqSet"){
-            assertEquals(source.toStbox().out(15), expected.out(15));
+            assertEquals(source.toStbox().asEWKT(15), expected.asEWKT(15));
         }
     }
 
@@ -942,7 +942,7 @@ public class TGeogPointTest {
     @MethodSource("cumullength")
     void testCumulLength(TGeogPoint source, TFloat tfloat) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.cumulativeLength(true).out(15), tfloat.out(15));
+        assertEquals(source.cumulativeLength(true).asText(15), tfloat.asText(15));
     }
 
 
@@ -950,8 +950,8 @@ public class TGeogPointTest {
     @MethodSource("xy")
     void testXY(TGeogPoint source, TFloat tfloat) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.getX().out(15), tfloat.out(15));
-        assertEquals(source.getY().out(15), tfloat.out(15));
+        assertEquals(source.getX().asText(15), tfloat.asText(15));
+        assertEquals(source.getY().asText(15), tfloat.asText(15));
     }
 
 
@@ -959,9 +959,9 @@ public class TGeogPointTest {
     @MethodSource("xyz")
     void testXYZ(TGeogPoint source, TFloat tfloat) throws ParseException {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(source.getX().out(15), tfloat.out(15));
-        assertEquals(source.getY().out(15), tfloat.out(15));
-        assertEquals(source.getZ().out(15), tfloat.out(15));
+        assertEquals(source.getX().asText(15), tfloat.asText(15));
+        assertEquals(source.getY().asText(15), tfloat.asText(15));
+        assertEquals(source.getZ().asText(15), tfloat.asText(15));
     }
 
 
@@ -996,10 +996,10 @@ public class TGeogPointTest {
         GeneratedFunctions.meos_initialize_timezone("UTC");
         if (type == "TGeogPointSeq"){
             TFloatSeq tf = (TFloatSeq) ((TFloat) source.angularDifference()).degrees(true);
-            assertEquals(tf.out(15), val.out(15));
+            assertEquals(tf.asText(15), val.asText(15));
         } else if (type == "TGeogPointSeqSet") {
             TFloatSeq tf = (TFloatSeq) ((TFloat) source.angularDifference()).degrees(true);
-            assertEquals(tf.out(15), val.out(15));
+            assertEquals(tf.asText(15), val.asText(15));
         }
 
     }

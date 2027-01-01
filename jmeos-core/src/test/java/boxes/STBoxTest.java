@@ -88,7 +88,7 @@ public class STBoxTest {
 	public void testStringConstructor(String source, String type, String expected) throws SQLException {
 		//GeneratedFunctions.meos_initialize("UTC");
 		STBox stb = STBox.fromText(source);
-		assertEquals(stb.out(15),expected);
+		assertEquals(stb.asEWKT(15),expected);
 		assertEquals(type,stb.getClass().getSimpleName());
 	}
 
@@ -101,7 +101,7 @@ public class STBoxTest {
 		Geo pointGeom = Geo.fromText(geometryString, 0);
 		STBox stb = pointGeom.toStbox();
 		assertEquals("STBox", stb.getClass().getSimpleName());
-		assertEquals(expected, stb.out(15));
+		assertEquals(expected, stb.asEWKT(15));
 	}
 
 
@@ -117,15 +117,15 @@ public class STBoxTest {
 		if (type == "TSet"){
 			STBox stb = TsTzSpanSet.fromText(source).toStbox();
 			assertEquals("STBox", stb.getClass().getSimpleName());
-			assertEquals(stb.out(15),expected);
+			assertEquals(stb.asEWKT(15),expected);
 		} else if (type == "P") {
 			STBox stb = TsTzSet.fromText(source).toStbox();
 			assertEquals("STBox", stb.getClass().getSimpleName());
-			assertEquals(stb.out(15),expected);
+			assertEquals(stb.asEWKT(15),expected);
 		} else if (type == "PSet") {
 			STBox stb = TsTzSpan.fromText(source).toStbox();
 			assertEquals("STBox", stb.getClass().getSimpleName());
-			assertEquals(stb.out(15),expected);
+			assertEquals(stb.asEWKT(15),expected);
 		}
 	}
 
@@ -161,7 +161,7 @@ public class STBoxTest {
 	}, delimiter = ';')
 
 	public void testToString(String stbox, String expected) throws SQLException {
-		assertEquals(expected, STBox.fromText(stbox).out(15));
+		assertEquals(expected, STBox.fromText(stbox).asEWKT(15));
 	}
 
 
@@ -308,7 +308,7 @@ public class STBoxTest {
 		STBox stb = STBox.fromText(stbox);
 		STBox new_stb = stb.expandSpace(1);
 		STBox res = STBox.fromText(expected);
-		assertEquals(new_stb.out(15),res.out(15));
+		assertEquals(new_stb.asEWKT(15),res.asEWKT(15));
 	}
 
 
@@ -324,7 +324,7 @@ public class STBoxTest {
 		STBox stb = STBox.fromText(stbox);
 		STBox new_stb = stb.union(STBox.fromText(other), false);
 		STBox res = STBox.fromText(expected);
-		assertEquals(new_stb.out(15),res.out(15));
+		assertEquals(new_stb.asEWKT(15),res.asEWKT(15));
 	}
 
 

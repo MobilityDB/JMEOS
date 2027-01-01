@@ -463,7 +463,7 @@ public class TTextTest {
     @MethodSource("TText_start")
     public void testStartValues(Temporal base, String type, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TText) base).startValue().out() ,expected);
+        assertEquals(((TText) base).startValue().toString() ,expected);
     }
 
 
@@ -471,7 +471,7 @@ public class TTextTest {
     @MethodSource("TText_end")
     public void testEndValues(Temporal base, String type, String expected) {
         GeneratedFunctions.meos_initialize_timezone("UTC");
-        assertEquals(((TText) base).endValue().out() ,expected);
+        assertEquals(((TText) base).endValue().toString() ,expected);
     }
 
 
