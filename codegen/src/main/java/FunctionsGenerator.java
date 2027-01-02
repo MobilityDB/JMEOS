@@ -1628,6 +1628,17 @@ public class FunctionsGenerator {
                 \t\t}
                 \t}
 
+                \t/**
+                \t * The text of a C string MEOS answers as an element of an array, released as #release
+                \t * releases it, as a wrapper reads one MEOS answers alone. Null-safe.
+                \t */
+                \tpublic static String takeString(Pointer _p) {
+                \t\tif (_p == null) return null;
+                \t\tString _str = _p.getString(0, Integer.MAX_VALUE, java.nio.charset.StandardCharsets.UTF_8);
+                \t\trelease(_p);
+                \t\treturn _str;
+                \t}
+
                 """);
         sb.append(generateThreadGuard());
         sb.append(generateStructClasses());
