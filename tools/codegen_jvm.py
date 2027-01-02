@@ -3553,7 +3553,9 @@ def _spark_planning(arity):
 # (tgeompointSeq(array_sort(collect_list(struct(t, inst))).inst)) or an OVER (... ORDER BY ...)
 # window. Each engine joins partial aggregates and no combine joins two of these, so both keep the
 # rows of a group, a partial joining another by taking its rows; Flink folds each row as it
-# arrives, Spark when it finishes, both in the order the rows were taken.
+# arrives, Spark when it finishes, both in the order the rows were taken. A state MEOS writes no
+# bytes of (reachabilityFilterAgg, whose walk holds the reports it has not decided) is never
+# carried: the rows are, and both engines fold them when the result is read.
 
 # The roles of one aggregate overload over a MEOS state, shared by both surfaces. A combine
 # answers in the place of its first state, returning it or freeing it for a larger one
@@ -3617,7 +3619,8 @@ public final class MeosAggregate implements Serializable {{
     private final Make make;
 
     /** fin is null when the aggregate states no final function: its result is its state; keeps
-     * is true when the final keeps its state. combine is null when the aggregate states none. */
+     * is true when the final keeps its state. combine is null when the aggregate states none, and
+     * then write and read are null too when MEOS writes no bytes of its state. */
     public MeosAggregate(Transition transition, Combine combine, Final fin, boolean keeps,
             Write write, Read read, Make make) {{
         this.transition = transition;
@@ -3639,6 +3642,12 @@ public final class MeosAggregate implements Serializable {{
      * another by taking its rows, and folds them at the end (#fold). */
     public boolean gathers() {{
         return combine == null;
+    }}
+
+    /** True when MEOS writes the state as bytes; the rows of an aggregate whose state has none
+     * travel in its place. */
+    public boolean writes() {{
+        return write != null;
     }}
 
     /** The state with the gathered rows folded in, in the order they were gathered, as MobilityDB
@@ -3810,7 +3819,8 @@ def _catalog_aggregates(m, cat, jmeos):
     the aggregate names reads it (its boundArgs and sqlArgParams), states a transition, and its
     state is either internal with a serialize and a deserialize function or of a SQL type the
     surface holds, each role a MEOS function of the jar. An aggregate stating no combine folds
-    its gathered rows in the order they were gathered. A final taking its state const
+    its gathered rows in the order they were gathered, so its state needs no serialize function:
+    the rows travel in its place (reachabilityFilterAgg). A final taking its state const
     keeps it. Each engine holds one function per name regardless of case, so an aggregate whose
     name a function also holds is carried under the name the catalog states for it,
     `altSqlName` (mergeAgg, tMinAgg, tAndAgg), every other one under its own."""
@@ -3825,7 +3835,7 @@ def _catalog_aggregates(m, cat, jmeos):
             continue
         stype, ret = _deployed_type(a['stype']), _deployed_type(a['ret'])
         if stype == 'internal':
-            if not (meos('serialize') and meos('deserialize')):
+            if meos('combine') and not (meos('serialize') and meos('deserialize')):
                 left['internal state without serialize'] += 1
                 continue
         elif stype not in m.value_class:
@@ -3861,7 +3871,9 @@ def _catalog_aggregates(m, cat, jmeos):
             continue
         seen.add((name.lower(), tuple(args)))
         cls = lambda sql: f'{m.pkg}.types.{m.value_class[sql]}'  # noqa: E731
-        if stype == 'internal':
+        if stype == 'internal' and not (meos('serialize') and meos('deserialize')):
+            write = read = 'null'
+        elif stype == 'internal':
             write = f'GeneratedFunctions::{meos("serialize")}'
             read = f'GeneratedFunctions::{meos("deserialize")}'
         else:
@@ -3933,7 +3945,9 @@ import org.apache.flink.table.types.DataType;
  * The accumulator of an aggregate: the bytes of its MEOS state, as MeosAggregate#write writes
  * them, and the overload that wrote them; Flink holds no native state between two calls. An
  * aggregate with no combine folds each row into the state as it arrives, and also keeps the rows,
- * which is how two partial states join when no combine joins them (MeosAggregate#gathers). */
+ * which is how two partial states join when no combine joins them (MeosAggregate#gathers). Where
+ * MEOS writes no bytes of the state (MeosAggregate#writes), the rows alone are kept, and folded when
+ * the result is read. */
 public final class MeosAggState {{
 
     /** The Flink SQL type of an accumulator. */
@@ -3958,6 +3972,9 @@ public final class MeosAggState {{
                 rows = new ArrayList<>();
             }}
             rows.add(values.clone());
+            if (!r.writes()) {{
+                return;
+            }}
         }}
         Pointer s = r.step(r.read(state), values);
         try {{
@@ -3997,7 +4014,7 @@ public final class MeosAggState {{
                 r.release(s);
             }}
         }}
-        if (taken) {{
+        if (taken && roles[overload].writes()) {{
             MeosAggregate r = roles[overload];
             Pointer s = r.fold(rows);
             try {{
@@ -4010,6 +4027,9 @@ public final class MeosAggState {{
 
     /** The result over the state, null over no value. */
     public Object value(MeosAggregate[] roles) {{
+        if (rows != null && !roles[overload].writes()) {{
+            return roles[overload].finish(roles[overload].fold(rows));
+        }}
         return state == null ? null : roles[overload].finish(roles[overload].read(state));
     }}
 
