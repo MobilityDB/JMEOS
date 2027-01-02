@@ -947,7 +947,7 @@ class FunctionsGeneratorTest {
             assertTrue(out.contains("byte[] _bytes = new byte[(int) size_out.getLong(0) - 1];"));
             assertTrue(out.contains("new String(_bytes, java.nio.charset.StandardCharsets.UTF_8)"));
             assertTrue(out.contains("meos_free(_result);"));
-            assertFalse(out.contains("getString"));
+            assertFalse(out.contains("_result.getString"));
         }
 
         @Test

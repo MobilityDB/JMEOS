@@ -825,7 +825,7 @@ public class ObjectClassGenerator {
                 call.add("_" + name);
                 continue;
             }
-            if (pname.equals(arrayCount(f))) {
+            if (pname.equals(arrayCount(f)) && countedList(f) == null) {
                 prelude.append("        Pointer _count = jnr.ffi.Memory.allocateDirect(")
                        .append("jnr.ffi.Runtime.getSystemRuntime(), Long.BYTES);\n");
                 call.add("_count");
@@ -1157,8 +1157,9 @@ public class ObjectClassGenerator {
     }
 
     /**
-     * The out-parameter holding the length of the array f answers ({@code shape.arrayReturn}, its
-     * {@code lengthFrom} a parameter), or {@code null} when f answers no such array.
+     * The parameter holding the length of the array f answers ({@code shape.arrayReturn}, its
+     * {@code lengthFrom} a parameter), or {@code null} when f answers no such array: one MEOS writes,
+     * or the length of the array #countedList names.
      */
     private static String arrayCount(JsonNode f) {
         JsonNode ar = f.path("shape").path("arrayReturn");
@@ -1169,15 +1170,31 @@ public class ObjectClassGenerator {
     }
 
     /**
+     * The array f takes whose length #arrayCount is, so that f answers one element for each of its
+     * values, or {@code null} when MEOS writes the length of the array f answers.
+     */
+    private static String countedList(JsonNode f) {
+        for (JsonNode a : f.path("shape").path("inputArrays")) {
+            if (a.path("lengthFrom").path("name").asText().equals(arrayCount(f))) {
+                return a.path("param").asText();
+            }
+        }
+        return null;
+    }
+
+    /**
      * The Java type of the elements of an array result and how element {@code _i} is read from the
      * block {@code _r}, or {@code null}: a pointer of a class in its class, a struct the catalog
      * states copied out of the block by its copy function into its class, a scalar read at its
-     * width, a timestamp converted as the flat layer converts one.
+     * width, a timestamp converted as the flat layer converts one, a C string read and released.
      */
     private String[] arrayElement(String elem, Set<String> generated) {
         String e = cleanType(elem).replace("struct ", "").trim();
         if (e.endsWith("**")) {
             return null;
+        }
+        if (e.equals("char *")) {
+            return new String[] {"String", "GeneratedFunctions.takeString(_r.getPointer((long) _i * Long.BYTES))"};
         }
         if (e.endsWith("*")) {
             String held = heldClass(e, generated);
@@ -2096,7 +2113,8 @@ public class ObjectClassGenerator {
 
     /**
      * The answer of a function answering an array: a list of its elements, or {@code null}. An
-     * element #nullFlags flags is {@code null}, as the arrays #gridPrelude writes take one.
+     * element #nullFlags flags is {@code null}, as the arrays #gridPrelude writes take one. Its length
+     * is the one MEOS writes, or that of the array f takes, one element for each of its values.
      */
     private String[] arrayAnswer(JsonNode f, String invoke, Set<String> generated) {
         String elem = f.path("shape").path("arrayReturn").path("element").path("canonical").asText();
@@ -2107,10 +2125,12 @@ public class ObjectClassGenerator {
         String type = "java.util.List<" + el[0] + ">";
         String nulls = nullFlags(f);
         String flags = nulls == null ? null : "_a" + sanitize(nulls);
+        String counted = countedList(f);
+        String length = counted == null ? "_count.getInt(0)" : sanitize(counted) + ".size()";
         return new String[] {type,
                 "        Pointer _r = " + invoke + ";\n"
                 + "        if (_r == null) {\n            return null;\n        }\n"
-                + "        int _n = _count.getInt(0);\n"
+                + "        int _n = " + length + ";\n"
                 + (flags == null ? ""
                         : "        Pointer " + flags + " = _" + sanitize(nulls) + ".getPointer(0);\n")
                 + "        " + type + " _out = new java.util.ArrayList<>(_n);\n"
